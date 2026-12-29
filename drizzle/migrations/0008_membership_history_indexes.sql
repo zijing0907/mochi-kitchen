@@ -1,0 +1,2 @@
+CREATE INDEX membership_history_from_tier_idx ON public.membership_history(from_tier);
+CREATE INDEX membership_history_to_tier_idx ON public.membership_history(to_tier);

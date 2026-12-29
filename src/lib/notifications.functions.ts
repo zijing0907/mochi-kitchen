@@ -1,0 +1,15 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { NOTIFICATION_TABS } from "./notifications";
+import { announcementDetail, notificationFeed } from "./notifications.server";
+import { markNoticesRead } from "./support-read.server";
+const guest = { guestToken: z.string().uuid() };
+const fields = { tab: z.enum(NOTIFICATION_TABS), cursor: z.object({ at: z.string().datetime({ offset: true }), id: z.string().max(80) }).nullable(), limit: z.number().int().min(0).max(51), sync: z.boolean() };
+export const getNotifications = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => z.object(fields).parse(d)).handler(({data, context}) => notificationFeed({ userId: context.userId, guestToken: null }, data.tab, data.cursor, data.limit, data.sync));
+export const getGuestNotifications = createServerFn({ method: "POST" }).inputValidator(d => z.object({...fields,...guest}).parse(d)).handler(({data}) => notificationFeed({ userId: null, guestToken: data.guestToken }, data.tab, data.cursor, data.limit, data.sync));
+const reads = { tab: z.enum(NOTIFICATION_TABS), id: z.string().regex(/^(a:)?[0-9a-f-]{36}$/).nullable(), through: z.string().datetime({ offset: true }) };
+export const markNotificationsRead = createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(d => z.object(reads).parse(d)).handler(({data,context}) => markNoticesRead({userId: context.userId,guestToken:null},data.tab,data.id,data.through));
+export const markGuestNotificationsRead = createServerFn({method:"POST"}).inputValidator(d => z.object({...reads,...guest}).parse(d)).handler(({data}) => markNoticesRead({userId:null,guestToken:data.guestToken},data.tab,data.id,data.through));
+export const getAnnouncement = createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(d => z.object({id:z.string().uuid()}).parse(d)).handler(({data,context}) => announcementDetail({userId:context.userId,guestToken:null},data.id));
+export const getGuestAnnouncement = createServerFn({method:"POST"}).inputValidator(d => z.object({id:z.string().uuid(),...guest}).parse(d)).handler(({data}) => announcementDetail({userId:null,guestToken:data.guestToken},data.id));

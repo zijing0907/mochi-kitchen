@@ -1,0 +1,6 @@
+COMMENT ON TABLE public.support_tickets IS 'Customer support enquiries. One owner (member id or guest code). Linked to an order and, through it, a personal dining session. Never changes orders, payments, refunds, coupons or points.';
+COMMENT ON TABLE public.support_messages IS 'Conversation of a support enquiry. Append-only: history is never edited or removed by the customer.';
+COMMENT ON TABLE public.support_attachments IS 'Photos for support enquiries. Files live in the private support-attachments bucket and are only shown through short-lived signed links.';
+COMMENT ON TABLE public.support_ticket_events IS 'Status history of a support enquiry (submitted, reopened, withdrawn, confirmed, resolved, closed).';
+COMMENT ON TABLE public.support_ticket_items IS 'Order lines a support enquiry is about, copied from the order at submission.';
+COMMENT ON TABLE public.support_feedback IS 'Acknowledgement-only general feedback. Separate from support enquiries and from order ratings: no thread, no status.';

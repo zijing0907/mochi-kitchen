@@ -1,0 +1,2492 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.2"
+  }
+  public: {
+    Tables: {
+      account_erasures: {
+        Row: {
+          created_at: string
+          files: string[]
+          next_try_at: string
+          sign_in_done: boolean
+          tries: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          files?: string[]
+          next_try_at?: string
+          sign_in_done?: boolean
+          tries?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          files?: string[]
+          next_try_at?: string
+          sign_in_done?: boolean
+          tries?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      announcement_reads: {
+        Row: {
+          announcement_id: string
+          guest_token_hash: string | null
+          id: string
+          read_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          announcement_id: string
+          guest_token_hash?: string | null
+          id?: string
+          read_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          announcement_id?: string
+          guest_token_hash?: string | null
+          id?: string
+          read_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "announcement_reads_announcement_id_fkey"
+            columns: ["announcement_id"]
+            isOneToOne: false
+            referencedRelation: "announcements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      announcements: {
+        Row: {
+          audience: string
+          body_en: string
+          body_zh: string
+          created_at: string
+          cta_path: string
+          ends_at: string
+          id: string
+          is_active: boolean
+          is_demo: boolean
+          slug: string
+          starts_at: string
+          summary_en: string
+          summary_zh: string
+          title_en: string
+          title_zh: string
+        }
+        ComputedFields: never
+        Insert: {
+          audience?: string
+          body_en: string
+          body_zh: string
+          created_at?: string
+          cta_path?: string
+          ends_at?: string
+          id?: string
+          is_active?: boolean
+          is_demo?: boolean
+          slug: string
+          starts_at?: string
+          summary_en: string
+          summary_zh: string
+          title_en: string
+          title_zh: string
+        }
+        Update: {
+          audience?: string
+          body_en?: string
+          body_zh?: string
+          created_at?: string
+          cta_path?: string
+          ends_at?: string
+          id?: string
+          is_active?: boolean
+          is_demo?: boolean
+          slug?: string
+          starts_at?: string
+          summary_en?: string
+          summary_zh?: string
+          title_en?: string
+          title_zh?: string
+        }
+        Relationships: []
+      }
+      branch_menu_overrides: {
+        Row: {
+          available: boolean
+          branch_id: string
+          dish_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          available?: boolean
+          branch_id: string
+          dish_id: string
+        }
+        Update: {
+          available?: boolean
+          branch_id?: string
+          dish_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "branch_menu_overrides_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      branches: {
+        Row: {
+          active: boolean
+          address_en: string
+          address_zh: string
+          closes_at: string
+          code: string
+          created_at: string
+          fictional: boolean
+          id: string
+          lat: number
+          lng: number
+          name_en: string
+          name_zh: string
+          opens_at: string
+          prep_minutes: number
+          slot_capacity: number | null
+          sort_order: number
+          branch_open_for_asap: boolean | null
+        }
+        ComputedFields: "branch_open_for_asap"
+        Insert: {
+          active?: boolean
+          address_en: string
+          address_zh: string
+          closes_at: string
+          code: string
+          created_at?: string
+          fictional?: boolean
+          id?: string
+          lat: number
+          lng: number
+          name_en: string
+          name_zh: string
+          opens_at: string
+          prep_minutes: number
+          slot_capacity?: number | null
+          sort_order?: number
+        }
+        Update: {
+          active?: boolean
+          address_en?: string
+          address_zh?: string
+          closes_at?: string
+          code?: string
+          created_at?: string
+          fictional?: boolean
+          id?: string
+          lat?: number
+          lng?: number
+          name_en?: string
+          name_zh?: string
+          opens_at?: string
+          prep_minutes?: number
+          slot_capacity?: number | null
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      cafe_settings: {
+        Row: {
+          dining_access_minutes: number
+          id: boolean
+          staff_invite_days: number
+          support_reopen_days: number
+          unpaid_online_expiry_minutes: number
+        }
+        ComputedFields: never
+        Insert: {
+          dining_access_minutes?: number
+          id?: boolean
+          staff_invite_days?: number
+          support_reopen_days?: number
+          unpaid_online_expiry_minutes?: number
+        }
+        Update: {
+          dining_access_minutes?: number
+          id?: boolean
+          staff_invite_days?: number
+          support_reopen_days?: number
+          unpaid_online_expiry_minutes?: number
+        }
+        Relationships: []
+      }
+      cafe_tables: {
+        Row: {
+          active: boolean
+          code: string
+          created_at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          code: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          active?: boolean
+          code?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      coupons: {
+        Row: {
+          amount_off: number
+          created_at: string
+          expires_at: string | null
+          id: string
+          item_categories: string[] | null
+          kind: string
+          max_discount: number | null
+          min_spend: number
+          modes: string[] | null
+          percent_off: number | null
+          period_key: string | null
+          reward_code: string | null
+          source: string
+          title_en: string | null
+          title_zh: string | null
+          used_at: string | null
+          user_id: string
+          voided_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_off: number
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          item_categories?: string[] | null
+          kind?: string
+          max_discount?: number | null
+          min_spend?: number
+          modes?: string[] | null
+          percent_off?: number | null
+          period_key?: string | null
+          reward_code?: string | null
+          source?: string
+          title_en?: string | null
+          title_zh?: string | null
+          used_at?: string | null
+          user_id: string
+          voided_at?: string | null
+        }
+        Update: {
+          amount_off?: number
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          item_categories?: string[] | null
+          kind?: string
+          max_discount?: number | null
+          min_spend?: number
+          modes?: string[] | null
+          percent_off?: number | null
+          period_key?: string | null
+          reward_code?: string | null
+          source?: string
+          title_en?: string | null
+          title_zh?: string | null
+          used_at?: string | null
+          user_id?: string
+          voided_at?: string | null
+        }
+        Relationships: []
+      }
+      delivery_addresses: {
+        Row: {
+          building: string
+          city: string
+          created_at: string
+          id: string
+          is_default: boolean
+          label: string
+          last_used_at: string | null
+          lat: number
+          line: string
+          lng: number
+          note: string
+          phone: string
+          postcode: string
+          recipient_name: string
+          state: string
+          unit: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          building?: string
+          city?: string
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          label?: string
+          last_used_at?: string | null
+          lat: number
+          line: string
+          lng: number
+          note?: string
+          phone: string
+          postcode?: string
+          recipient_name: string
+          state?: string
+          unit?: string
+          user_id: string
+        }
+        Update: {
+          building?: string
+          city?: string
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          label?: string
+          last_used_at?: string | null
+          lat?: number
+          line?: string
+          lng?: number
+          note?: string
+          phone?: string
+          postcode?: string
+          recipient_name?: string
+          state?: string
+          unit?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      delivery_fee_tiers: {
+        Row: {
+          fee: number
+          up_to_km: number
+        }
+        ComputedFields: never
+        Insert: {
+          fee: number
+          up_to_km: number
+        }
+        Update: {
+          fee?: number
+          up_to_km?: number
+        }
+        Relationships: []
+      }
+      delivery_settings: {
+        Row: {
+          buffer_minutes: number
+          eta_spread_minutes: number
+          free_from: number | null
+          id: boolean
+          max_km: number
+          min_order: number
+          minutes_per_km: number
+          road_factor: number
+        }
+        ComputedFields: never
+        Insert: {
+          buffer_minutes?: number
+          eta_spread_minutes?: number
+          free_from?: number | null
+          id?: boolean
+          max_km?: number
+          min_order?: number
+          minutes_per_km?: number
+          road_factor?: number
+        }
+        Update: {
+          buffer_minutes?: number
+          eta_spread_minutes?: number
+          free_from?: number | null
+          id?: boolean
+          max_km?: number
+          min_order?: number
+          minutes_per_km?: number
+          road_factor?: number
+        }
+        Relationships: []
+      }
+      dining_sessions: {
+        Row: {
+          access_expires_at: string
+          coupon_id: string | null
+          created_at: string
+          guest_token: string | null
+          id: string
+          merged_into: string | null
+          paid_at: string | null
+          payment_status: string
+          rating_experience: number | null
+          rating_food: number | null
+          review_comment: string | null
+          reviewed_at: string | null
+          status: string
+          table_code: string
+          table_id: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access_expires_at: string
+          coupon_id?: string | null
+          created_at?: string
+          guest_token?: string | null
+          id?: string
+          merged_into?: string | null
+          paid_at?: string | null
+          payment_status?: string
+          rating_experience?: number | null
+          rating_food?: number | null
+          review_comment?: string | null
+          reviewed_at?: string | null
+          status?: string
+          table_code: string
+          table_id: string
+          user_id?: string | null
+        }
+        Update: {
+          access_expires_at?: string
+          coupon_id?: string | null
+          created_at?: string
+          guest_token?: string | null
+          id?: string
+          merged_into?: string | null
+          paid_at?: string | null
+          payment_status?: string
+          rating_experience?: number | null
+          rating_food?: number | null
+          review_comment?: string | null
+          reviewed_at?: string | null
+          status?: string
+          table_code?: string
+          table_id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dining_sessions_coupon_id_fkey"
+            columns: ["coupon_id"]
+            isOneToOne: false
+            referencedRelation: "coupons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dining_sessions_merged_into_fkey"
+            columns: ["merged_into"]
+            isOneToOne: false
+            referencedRelation: "dining_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dining_sessions_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "cafe_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      guest_limit_hits: {
+        Row: {
+          action: string
+          expires_at: string
+          hits: number
+          scope: string
+          subject: string
+          window_seconds: number
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          expires_at: string
+          hits: number
+          scope: string
+          subject: string
+          window_seconds: number
+          window_start: string
+        }
+        Update: {
+          action?: string
+          expires_at?: string
+          hits?: number
+          scope?: string
+          subject?: string
+          window_seconds?: number
+          window_start?: string
+        }
+        Relationships: []
+      }
+      guest_limits: {
+        Row: {
+          action: string
+          enabled: boolean
+          max_hits: number
+          scope: string
+          window_seconds: number
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          enabled?: boolean
+          max_hits: number
+          scope: string
+          window_seconds: number
+        }
+        Update: {
+          action?: string
+          enabled?: boolean
+          max_hits?: number
+          scope?: string
+          window_seconds?: number
+        }
+        Relationships: []
+      }
+      membership_history: {
+        Row: {
+          created_at: string
+          event: string
+          from_tier: string
+          id: string
+          period_end: string | null
+          period_start: string
+          qualifying_spend: number
+          seen_at: string | null
+          to_tier: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: string
+          from_tier: string
+          id?: string
+          period_end?: string | null
+          period_start: string
+          qualifying_spend: number
+          seen_at?: string | null
+          to_tier: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          from_tier?: string
+          id?: string
+          period_end?: string | null
+          period_start?: string
+          qualifying_spend?: number
+          seen_at?: string | null
+          to_tier?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_history_from_tier_fkey"
+            columns: ["from_tier"]
+            isOneToOne: false
+            referencedRelation: "membership_tiers"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "membership_history_to_tier_fkey"
+            columns: ["to_tier"]
+            isOneToOne: false
+            referencedRelation: "membership_tiers"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      membership_settings: {
+        Row: {
+          expiring_soon_days: number
+          id: boolean
+          points_expiry_months: number
+          qualifying_months: number
+          renewal_reminder_days: number
+          welcome_bonus_points: number
+        }
+        ComputedFields: never
+        Insert: {
+          expiring_soon_days?: number
+          id?: boolean
+          points_expiry_months?: number
+          qualifying_months?: number
+          renewal_reminder_days?: number
+          welcome_bonus_points?: number
+        }
+        Update: {
+          expiring_soon_days?: number
+          id?: boolean
+          points_expiry_months?: number
+          qualifying_months?: number
+          renewal_reminder_days?: number
+          welcome_bonus_points?: number
+        }
+        Relationships: []
+      }
+      membership_tiers: {
+        Row: {
+          birthday_reward: string | null
+          code: string
+          monthly_reward: string | null
+          name_en: string
+          name_zh: string
+          points_multiplier: number
+          rank: number
+          renewal_spend: number
+          upgrade_spend: number
+          validity_months: number
+        }
+        ComputedFields: never
+        Insert: {
+          birthday_reward?: string | null
+          code: string
+          monthly_reward?: string | null
+          name_en: string
+          name_zh: string
+          points_multiplier?: number
+          rank: number
+          renewal_spend: number
+          upgrade_spend: number
+          validity_months?: number
+        }
+        Update: {
+          birthday_reward?: string | null
+          code?: string
+          monthly_reward?: string | null
+          name_en?: string
+          name_zh?: string
+          points_multiplier?: number
+          rank?: number
+          renewal_spend?: number
+          upgrade_spend?: number
+          validity_months?: number
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          category: string
+          created_at: string
+          dedupe_key: string
+          event_type: string
+          expires_at: string
+          guest_token_hash: string | null
+          id: string
+          payload: NonNullable<Json>
+          read_at: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          dedupe_key: string
+          event_type: string
+          expires_at?: string
+          guest_token_hash?: string | null
+          id?: string
+          payload?: NonNullable<Json>
+          read_at?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          dedupe_key?: string
+          event_type?: string
+          expires_at?: string
+          guest_token_hash?: string | null
+          id?: string
+          payload?: NonNullable<Json>
+          read_at?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      order_counters: {
+        Row: {
+          business_date: string
+          last_no: number
+        }
+        ComputedFields: never
+        Insert: {
+          business_date: string
+          last_no: number
+        }
+        Update: {
+          business_date?: string
+          last_no?: number
+        }
+        Relationships: []
+      }
+      order_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          demo: boolean
+          id: string
+          method: string
+          order_id: string
+          outcome: string
+          reference: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          demo?: boolean
+          id?: string
+          method: string
+          order_id: string
+          outcome: string
+          reference?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          demo?: boolean
+          id?: string
+          method?: string
+          order_id?: string
+          outcome?: string
+          reference?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_payments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orders: {
+        Row: {
+          branch_id: string | null
+          branch_snapshot: Json | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          collect_at: string | null
+          completed_at: string | null
+          coupon_id: string | null
+          created_at: string
+          customer_name: string | null
+          customer_phone: string | null
+          delivery_address: Json | null
+          delivery_fee: number
+          delivery_km: number | null
+          delivery_lat: number | null
+          delivery_lng: number | null
+          delivery_pref: string | null
+          delivery_simulated: boolean
+          dining_session_id: string | null
+          discount: number
+          eta_from: string | null
+          eta_max_minutes: number | null
+          eta_min_minutes: number | null
+          eta_to: string | null
+          fee_discount: number
+          guest_token: string | null
+          id: string
+          lines: NonNullable<Json>
+          mode: string
+          order_no: string
+          paid_at: string | null
+          payment_expires_at: string | null
+          payment_method: string | null
+          payment_status: string
+          pickup_date: string | null
+          pickup_no: string | null
+          pickup_when: string
+          points_earned: number
+          points_multiplier: number
+          points_status: string
+          prep_minutes: number | null
+          qualified_at: string | null
+          rating_delivery: number | null
+          rating_order: number | null
+          ready_at: string | null
+          refunded_at: string | null
+          remarks: string | null
+          request_id: string | null
+          review_comment: string | null
+          reviewed_at: string | null
+          rider_name: string | null
+          rider_plate: string | null
+          status: string
+          status_changed_at: string
+          subtotal: number
+          table_no: string | null
+          total: number
+          travel_minutes: number | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id?: string | null
+          branch_snapshot?: Json | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          collect_at?: string | null
+          completed_at?: string | null
+          coupon_id?: string | null
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string | null
+          delivery_address?: Json | null
+          delivery_fee?: number
+          delivery_km?: number | null
+          delivery_lat?: number | null
+          delivery_lng?: number | null
+          delivery_pref?: string | null
+          delivery_simulated?: boolean
+          dining_session_id?: string | null
+          discount?: number
+          eta_from?: string | null
+          eta_max_minutes?: number | null
+          eta_min_minutes?: number | null
+          eta_to?: string | null
+          fee_discount?: number
+          guest_token?: string | null
+          id?: string
+          lines: NonNullable<Json>
+          mode: string
+          order_no: string
+          paid_at?: string | null
+          payment_expires_at?: string | null
+          payment_method?: string | null
+          payment_status?: string
+          pickup_date?: string | null
+          pickup_no?: string | null
+          pickup_when: string
+          points_earned?: number
+          points_multiplier?: number
+          points_status?: string
+          prep_minutes?: number | null
+          qualified_at?: string | null
+          rating_delivery?: number | null
+          rating_order?: number | null
+          ready_at?: string | null
+          refunded_at?: string | null
+          remarks?: string | null
+          request_id?: string | null
+          review_comment?: string | null
+          reviewed_at?: string | null
+          rider_name?: string | null
+          rider_plate?: string | null
+          status?: string
+          status_changed_at?: string
+          subtotal: number
+          table_no?: string | null
+          total: number
+          travel_minutes?: number | null
+          user_id?: string | null
+        }
+        Update: {
+          branch_id?: string | null
+          branch_snapshot?: Json | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          collect_at?: string | null
+          completed_at?: string | null
+          coupon_id?: string | null
+          created_at?: string
+          customer_name?: string | null
+          customer_phone?: string | null
+          delivery_address?: Json | null
+          delivery_fee?: number
+          delivery_km?: number | null
+          delivery_lat?: number | null
+          delivery_lng?: number | null
+          delivery_pref?: string | null
+          delivery_simulated?: boolean
+          dining_session_id?: string | null
+          discount?: number
+          eta_from?: string | null
+          eta_max_minutes?: number | null
+          eta_min_minutes?: number | null
+          eta_to?: string | null
+          fee_discount?: number
+          guest_token?: string | null
+          id?: string
+          lines?: NonNullable<Json>
+          mode?: string
+          order_no?: string
+          paid_at?: string | null
+          payment_expires_at?: string | null
+          payment_method?: string | null
+          payment_status?: string
+          pickup_date?: string | null
+          pickup_no?: string | null
+          pickup_when?: string
+          points_earned?: number
+          points_multiplier?: number
+          points_status?: string
+          prep_minutes?: number | null
+          qualified_at?: string | null
+          rating_delivery?: number | null
+          rating_order?: number | null
+          ready_at?: string | null
+          refunded_at?: string | null
+          remarks?: string | null
+          request_id?: string | null
+          review_comment?: string | null
+          reviewed_at?: string | null
+          rider_name?: string | null
+          rider_plate?: string | null
+          status?: string
+          status_changed_at?: string
+          subtotal?: number
+          table_no?: string | null
+          total?: number
+          travel_minutes?: number | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orders_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_coupon_id_fkey"
+            columns: ["coupon_id"]
+            isOneToOne: false
+            referencedRelation: "coupons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_dining_session_id_fkey"
+            columns: ["dining_session_id"]
+            isOneToOne: false
+            referencedRelation: "dining_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pickup_counters: {
+        Row: {
+          branch_id: string
+          last_no: number
+          pickup_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          last_no: number
+          pickup_date: string
+        }
+        Update: {
+          branch_id?: string
+          last_no?: number
+          pickup_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pickup_counters_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      points_ledger: {
+        Row: {
+          created_at: string
+          entry_type: string
+          expires_at: string | null
+          id: string
+          order_id: string | null
+          points: number
+          reason: string
+          redemption_id: string | null
+          remaining: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          entry_type: string
+          expires_at?: string | null
+          id?: string
+          order_id?: string | null
+          points: number
+          reason: string
+          redemption_id?: string | null
+          remaining?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entry_type?: string
+          expires_at?: string | null
+          id?: string
+          order_id?: string | null
+          points?: number
+          reason?: string
+          redemption_id?: string | null
+          remaining?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "points_ledger_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_key: string
+          created_at: string
+          date_of_birth: string | null
+          display_name: string | null
+          email: string | null
+          erased_at: string | null
+          full_name: string | null
+          id: string
+          member_code: string
+          phone: string | null
+          points: number
+          tier_code: string
+          tier_expires_at: string | null
+          tier_started_at: string
+          welcome_rewarded_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_key?: string
+          created_at?: string
+          date_of_birth?: string | null
+          display_name?: string | null
+          email?: string | null
+          erased_at?: string | null
+          full_name?: string | null
+          id: string
+          member_code?: string
+          phone?: string | null
+          points?: number
+          tier_code?: string
+          tier_expires_at?: string | null
+          tier_started_at?: string
+          welcome_rewarded_at?: string | null
+        }
+        Update: {
+          avatar_key?: string
+          created_at?: string
+          date_of_birth?: string | null
+          display_name?: string | null
+          email?: string | null
+          erased_at?: string | null
+          full_name?: string | null
+          id?: string
+          member_code?: string
+          phone?: string | null
+          points?: number
+          tier_code?: string
+          tier_expires_at?: string | null
+          tier_started_at?: string
+          welcome_rewarded_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_tier_code_fkey"
+            columns: ["tier_code"]
+            isOneToOne: false
+            referencedRelation: "membership_tiers"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      reward_redemptions: {
+        Row: {
+          coupon_id: string
+          created_at: string
+          id: string
+          points_cost: number
+          request_id: string
+          reward_code: string
+          title_en: string
+          title_zh: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          coupon_id: string
+          created_at?: string
+          id?: string
+          points_cost: number
+          request_id: string
+          reward_code: string
+          title_en: string
+          title_zh: string
+          user_id: string
+        }
+        Update: {
+          coupon_id?: string
+          created_at?: string
+          id?: string
+          points_cost?: number
+          request_id?: string
+          reward_code?: string
+          title_en?: string
+          title_zh?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reward_redemptions_coupon_id_fkey"
+            columns: ["coupon_id"]
+            isOneToOne: false
+            referencedRelation: "coupons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reward_redemptions_reward_code_fkey"
+            columns: ["reward_code"]
+            isOneToOne: false
+            referencedRelation: "rewards_catalog"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      rewards_catalog: {
+        Row: {
+          active: boolean
+          amount_off: number
+          code: string
+          item_categories: string[] | null
+          kind: string
+          max_discount: number | null
+          min_spend: number
+          min_tier_rank: number
+          modes: string[] | null
+          monthly_limit: number | null
+          percent_off: number | null
+          points_cost: number | null
+          sort_order: number
+          title_en: string
+          title_zh: string
+          valid_days: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          amount_off?: number
+          code: string
+          item_categories?: string[] | null
+          kind: string
+          max_discount?: number | null
+          min_spend?: number
+          min_tier_rank?: number
+          modes?: string[] | null
+          monthly_limit?: number | null
+          percent_off?: number | null
+          points_cost?: number | null
+          sort_order?: number
+          title_en: string
+          title_zh: string
+          valid_days?: number
+        }
+        Update: {
+          active?: boolean
+          amount_off?: number
+          code?: string
+          item_categories?: string[] | null
+          kind?: string
+          max_discount?: number | null
+          min_spend?: number
+          min_tier_rank?: number
+          modes?: string[] | null
+          monthly_limit?: number | null
+          percent_off?: number | null
+          points_cost?: number | null
+          sort_order?: number
+          title_en?: string
+          title_zh?: string
+          valid_days?: number
+        }
+        Relationships: []
+      }
+      role_invites: {
+        Row: {
+          created_at: string
+          email: string
+          expires_at: string
+          invited_by: string | null
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          expires_at?: string
+          invited_by?: string | null
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          expires_at?: string
+          invited_by?: string | null
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Relationships: []
+      }
+      support_attachments: {
+        Row: {
+          created_at: string
+          guest_token: string | null
+          height: number
+          id: string
+          message_id: string | null
+          mime: string
+          object_path: string
+          size_bytes: number
+          ticket_id: string | null
+          user_id: string | null
+          width: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          guest_token?: string | null
+          height: number
+          id?: string
+          message_id?: string | null
+          mime: string
+          object_path: string
+          size_bytes: number
+          ticket_id?: string | null
+          user_id?: string | null
+          width: number
+        }
+        Update: {
+          created_at?: string
+          guest_token?: string | null
+          height?: number
+          id?: string
+          message_id?: string | null
+          mime?: string
+          object_path?: string
+          size_bytes?: number
+          ticket_id?: string | null
+          user_id?: string | null
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_attachments_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "support_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_attachments_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_feedback: {
+        Row: {
+          body: string
+          created_at: string
+          guest_token: string | null
+          id: string
+          request_id: string
+          topic: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          guest_token?: string | null
+          id?: string
+          request_id: string
+          topic: string
+          user_id?: string | null
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          guest_token?: string | null
+          id?: string
+          request_id?: string
+          topic?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      support_messages: {
+        Row: {
+          author: string
+          body: string
+          created_at: string
+          id: string
+          request_id: string
+          staff_user_id: string | null
+          ticket_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author: string
+          body: string
+          created_at?: string
+          id?: string
+          request_id?: string
+          staff_user_id?: string | null
+          ticket_id: string
+        }
+        Update: {
+          author?: string
+          body?: string
+          created_at?: string
+          id?: string
+          request_id?: string
+          staff_user_id?: string | null
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_ticket_events: {
+        Row: {
+          actor: string
+          created_at: string
+          event: string
+          from_status: string | null
+          id: string
+          staff_user_id: string | null
+          ticket_id: string
+          to_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor: string
+          created_at?: string
+          event: string
+          from_status?: string | null
+          id?: string
+          staff_user_id?: string | null
+          ticket_id: string
+          to_status: string
+        }
+        Update: {
+          actor?: string
+          created_at?: string
+          event?: string
+          from_status?: string | null
+          id?: string
+          staff_user_id?: string | null
+          ticket_id?: string
+          to_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ticket_events_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_ticket_items: {
+        Row: {
+          id: string
+          line: NonNullable<Json>
+          line_index: number
+          order_id: string | null
+          order_no: string
+          quantity: number
+          ticket_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          line: NonNullable<Json>
+          line_index: number
+          order_id?: string | null
+          order_no: string
+          quantity: number
+          ticket_id: string
+        }
+        Update: {
+          id?: string
+          line?: NonNullable<Json>
+          line_index?: number
+          order_id?: string | null
+          order_no?: string
+          quantity?: number
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ticket_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_ticket_items_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          branch_id: string | null
+          category: string
+          close_reason: string | null
+          closed_at: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          customer_read_at: string
+          dining_session_id: string | null
+          guest_token: string | null
+          id: string
+          last_message_at: string
+          order_id: string | null
+          parent_ticket_id: string | null
+          preferred_resolution: string | null
+          reference: string
+          reopen_count: number
+          request_id: string
+          resolution_summary: string | null
+          resolved_at: string | null
+          status: string
+          subject: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id?: string | null
+          category: string
+          close_reason?: string | null
+          closed_at?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          customer_read_at?: string
+          dining_session_id?: string | null
+          guest_token?: string | null
+          id?: string
+          last_message_at?: string
+          order_id?: string | null
+          parent_ticket_id?: string | null
+          preferred_resolution?: string | null
+          reference: string
+          reopen_count?: number
+          request_id: string
+          resolution_summary?: string | null
+          resolved_at?: string | null
+          status?: string
+          subject: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          branch_id?: string | null
+          category?: string
+          close_reason?: string | null
+          closed_at?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          customer_read_at?: string
+          dining_session_id?: string | null
+          guest_token?: string | null
+          id?: string
+          last_message_at?: string
+          order_id?: string | null
+          parent_ticket_id?: string | null
+          preferred_resolution?: string | null
+          reference?: string
+          reopen_count?: number
+          request_id?: string
+          resolution_summary?: string | null
+          resolved_at?: string | null
+          status?: string
+          subject?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_tickets_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_tickets_dining_session_id_fkey"
+            columns: ["dining_session_id"]
+            isOneToOne: false
+            referencedRelation: "dining_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_tickets_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_tickets_parent_ticket_id_fkey"
+            columns: ["parent_ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          granted_by: string | null
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          granted_by?: string | null
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          granted_by?: string | null
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      welcome_codes: {
+        Row: {
+          code: string
+          expires_on: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          expires_on?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          code?: string
+          expires_on?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      ack_membership_events: { Args: { p_user_id: string }; Returns: undefined }
+      add_notification: {
+        Args: {
+          p_category: string
+          p_event: string
+          p_guest: string
+          p_key: string
+          p_payload: Json
+          p_user: string
+        }
+        Returns: undefined
+      }
+      advance_delivery_orders: {
+        Args: {
+          p_force_order_id: string
+          p_guest_token: string
+          p_user_id: string
+        }
+        Returns: number
+      }
+      branch_open_for_asap: {
+        Args: {
+          p_branch: Omit<
+            Database["public"]["Tables"]["branches"]["Row"],
+            Database["public"]["Tables"]["branches"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      cancel_delivery_order: {
+        Args: {
+          p_guest_token: string
+          p_order_id: string
+          p_reason: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      cancel_pickup_order: {
+        Args: {
+          p_guest_token: string
+          p_order_id: string
+          p_reason: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      cancel_role_invite: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_role: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: string
+      }
+      claim_role_invites: { Args: { p_user_id: string }; Returns: number }
+      confirm_dining_payment: {
+        Args: { p_session_id: string }
+        Returns: boolean
+      }
+      coupon_saving: {
+        Args: {
+          p_coupon: Omit<
+            Database["public"]["Tables"]["coupons"]["Row"],
+            Database["public"]["Tables"]["coupons"]["ComputedFields"]
+          >
+          p_fee: number
+          p_lines: Json
+          p_mode: string
+          p_subtotal: number
+        }
+        Returns: Record<string, unknown>
+      }
+      distance_km: {
+        Args: { p_lat1: number; p_lat2: number; p_lng1: number; p_lng2: number }
+        Returns: number
+      }
+      ensure_member: {
+        Args: {
+          p_email: string
+          p_name: string
+          p_user_id: string
+          p_welcome_code?: string
+        }
+        Returns: string
+      }
+      erase_member: {
+        Args: { p_user_id: string; p_welcome_code?: string }
+        Returns: string
+      }
+      evaluate_active_member: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      evaluate_membership: { Args: { p_user_id: string }; Returns: undefined }
+      expire_unpaid_orders: {
+        Args: { p_guest_token: string; p_user_id: string }
+        Returns: number
+      }
+      finish_erasure: {
+        Args: {
+          p_files_done: boolean
+          p_sign_in_done: boolean
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      grant_points: {
+        Args: {
+          p_order_id: string
+          p_points: number
+          p_reason: string
+          p_type: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
+      guest_orders_topic: { Args: { p_token: string }; Returns: string }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      invite_staff: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_role: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: string
+      }
+      issue_coupon: {
+        Args: {
+          p_expires_at: string
+          p_period_key: string
+          p_reward_code: string
+          p_source: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      issue_member_rewards: { Args: { p_user_id: string }; Returns: undefined }
+      link_guest_bill: {
+        Args: { p_guest_token: string; p_session_id: string; p_user_id: string }
+        Returns: string
+      }
+      list_role_invites: { Args: { p_actor: string }; Returns: Json }
+      list_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }[]
+      }
+      member_points_history: {
+        Args: {
+          p_filter: string
+          p_limit: number
+          p_offset: number
+          p_user_id: string
+        }
+        Returns: {
+          created_at: string
+          entry_type: string
+          expires_at: string
+          id: string
+          mode: string
+          order_id: string
+          order_no: string
+          points: number
+          reason: string
+        }[]
+      }
+      member_qualifying_spend: {
+        Args: { p_from: string; p_to: string; p_user_id: string }
+        Returns: number
+      }
+      membership_period_end: {
+        Args: { p_months: number; p_start: string }
+        Returns: string
+      }
+      membership_snapshot: { Args: { p_user_id: string }; Returns: Json }
+      new_member_code: { Args: Record<PropertyKey, never>; Returns: string }
+      next_order_no: { Args: { p_at?: string }; Returns: string }
+      notification_feed: {
+        Args: {
+          p_before?: string
+          p_before_id?: string
+          p_guest: string
+          p_limit?: number
+          p_tab: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      order_history: {
+        Args: {
+          p_dish_ids: string[]
+          p_guest_token: string
+          p_limit: number
+          p_mode: string
+          p_offset: number
+          p_query: string
+          p_since: string
+          p_tab: string
+          p_user_id: string
+        }
+        Returns: {
+          group_key: string
+          orders: Json
+          session: Json
+          sort_at: string
+        }[]
+      }
+      pay_delivery_order: {
+        Args: {
+          p_guest_token: string
+          p_method: string
+          p_order_id: string
+          p_succeed: boolean
+          p_user_id: string
+        }
+        Returns: string
+      }
+      pay_pickup_order: {
+        Args: {
+          p_guest_token: string
+          p_method: string
+          p_order_id: string
+          p_succeed: boolean
+          p_user_id: string
+        }
+        Returns: string
+      }
+      pickup_collect_time: {
+        Args: {
+          p_branch: Omit<
+            Database["public"]["Tables"]["branches"]["Row"],
+            Database["public"]["Tables"]["branches"]["ComputedFields"]
+          >
+          p_collect_at: string
+          p_when: string
+        }
+        Returns: string
+      }
+      place_delivery_order: {
+        Args: {
+          p_address: Json
+          p_coupon_id: string
+          p_guest_token: string
+          p_lat: number
+          p_lines: Json
+          p_lng: number
+          p_name: string
+          p_phone: string
+          p_pref: string
+          p_remarks: string
+          p_request_id: string
+          p_subtotal: number
+          p_user_id: string
+        }
+        Returns: {
+          branch_id: string | null
+          branch_snapshot: Json | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          collect_at: string | null
+          completed_at: string | null
+          coupon_id: string | null
+          created_at: string
+          customer_name: string | null
+          customer_phone: string | null
+          delivery_address: Json | null
+          delivery_fee: number
+          delivery_km: number | null
+          delivery_lat: number | null
+          delivery_lng: number | null
+          delivery_pref: string | null
+          delivery_simulated: boolean
+          dining_session_id: string | null
+          discount: number
+          eta_from: string | null
+          eta_max_minutes: number | null
+          eta_min_minutes: number | null
+          eta_to: string | null
+          fee_discount: number
+          guest_token: string | null
+          id: string
+          lines: NonNullable<Json>
+          mode: string
+          order_no: string
+          paid_at: string | null
+          payment_expires_at: string | null
+          payment_method: string | null
+          payment_status: string
+          pickup_date: string | null
+          pickup_no: string | null
+          pickup_when: string
+          points_earned: number
+          points_multiplier: number
+          points_status: string
+          prep_minutes: number | null
+          qualified_at: string | null
+          rating_delivery: number | null
+          rating_order: number | null
+          ready_at: string | null
+          refunded_at: string | null
+          remarks: string | null
+          request_id: string | null
+          review_comment: string | null
+          reviewed_at: string | null
+          rider_name: string | null
+          rider_plate: string | null
+          status: string
+          status_changed_at: string
+          subtotal: number
+          table_no: string | null
+          total: number
+          travel_minutes: number | null
+          user_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      place_order: {
+        Args: {
+          p_coupon_id: string
+          p_guest_token: string
+          p_lines: Json
+          p_mode: string
+          p_pickup_when: string
+          p_request_id: string
+          p_subtotal: number
+          p_table_no: string
+          p_user_id: string
+        }
+        Returns: {
+          branch_id: string | null
+          branch_snapshot: Json | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          collect_at: string | null
+          completed_at: string | null
+          coupon_id: string | null
+          created_at: string
+          customer_name: string | null
+          customer_phone: string | null
+          delivery_address: Json | null
+          delivery_fee: number
+          delivery_km: number | null
+          delivery_lat: number | null
+          delivery_lng: number | null
+          delivery_pref: string | null
+          delivery_simulated: boolean
+          dining_session_id: string | null
+          discount: number
+          eta_from: string | null
+          eta_max_minutes: number | null
+          eta_min_minutes: number | null
+          eta_to: string | null
+          fee_discount: number
+          guest_token: string | null
+          id: string
+          lines: NonNullable<Json>
+          mode: string
+          order_no: string
+          paid_at: string | null
+          payment_expires_at: string | null
+          payment_method: string | null
+          payment_status: string
+          pickup_date: string | null
+          pickup_no: string | null
+          pickup_when: string
+          points_earned: number
+          points_multiplier: number
+          points_status: string
+          prep_minutes: number | null
+          qualified_at: string | null
+          rating_delivery: number | null
+          rating_order: number | null
+          ready_at: string | null
+          refunded_at: string | null
+          remarks: string | null
+          request_id: string | null
+          review_comment: string | null
+          reviewed_at: string | null
+          rider_name: string | null
+          rider_plate: string | null
+          status: string
+          status_changed_at: string
+          subtotal: number
+          table_no: string | null
+          total: number
+          travel_minutes: number | null
+          user_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      place_pickup_order: {
+        Args: {
+          p_branch_id: string
+          p_collect_at: string
+          p_coupon_id: string
+          p_guest_token: string
+          p_lines: Json
+          p_name: string
+          p_phone: string
+          p_remarks: string
+          p_request_id: string
+          p_subtotal: number
+          p_user_id: string
+          p_when: string
+        }
+        Returns: {
+          branch_id: string | null
+          branch_snapshot: Json | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          collect_at: string | null
+          completed_at: string | null
+          coupon_id: string | null
+          created_at: string
+          customer_name: string | null
+          customer_phone: string | null
+          delivery_address: Json | null
+          delivery_fee: number
+          delivery_km: number | null
+          delivery_lat: number | null
+          delivery_lng: number | null
+          delivery_pref: string | null
+          delivery_simulated: boolean
+          dining_session_id: string | null
+          discount: number
+          eta_from: string | null
+          eta_max_minutes: number | null
+          eta_min_minutes: number | null
+          eta_to: string | null
+          fee_discount: number
+          guest_token: string | null
+          id: string
+          lines: NonNullable<Json>
+          mode: string
+          order_no: string
+          paid_at: string | null
+          payment_expires_at: string | null
+          payment_method: string | null
+          payment_status: string
+          pickup_date: string | null
+          pickup_no: string | null
+          pickup_when: string
+          points_earned: number
+          points_multiplier: number
+          points_status: string
+          prep_minutes: number | null
+          qualified_at: string | null
+          rating_delivery: number | null
+          rating_order: number | null
+          ready_at: string | null
+          refunded_at: string | null
+          remarks: string | null
+          request_id: string | null
+          review_comment: string | null
+          reviewed_at: string | null
+          rider_name: string | null
+          rider_plate: string | null
+          status: string
+          status_changed_at: string
+          subtotal: number
+          table_no: string | null
+          total: number
+          travel_minutes: number | null
+          user_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      proven_email: { Args: { p_user_id: string }; Returns: string }
+      read_notifications: {
+        Args: {
+          p_guest: string
+          p_id?: string
+          p_tab: string
+          p_through?: string
+          p_user: string
+        }
+        Returns: undefined
+      }
+      redeem_reward: {
+        Args: { p_request_id: string; p_reward_code: string; p_user_id: string }
+        Returns: Json
+      }
+      release_welcome_code: {
+        Args: { p_welcome_code: string }
+        Returns: undefined
+      }
+      remove_staff_role: {
+        Args: {
+          p_actor: string
+          p_role: Database["public"]["Enums"]["app_role"]
+          p_user_id: string
+        }
+        Returns: string
+      }
+      review_dining_session: {
+        Args: {
+          p_comment: string
+          p_guest_token: string
+          p_rating_experience: number
+          p_rating_food: number
+          p_session_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      review_order: {
+        Args: {
+          p_comment: string
+          p_guest_token: string
+          p_order_id: string
+          p_rating_delivery: number
+          p_rating_order: number
+          p_user_id: string
+        }
+        Returns: string
+      }
+      save_delivery_address: {
+        Args: {
+          p_building: string
+          p_city: string
+          p_default: boolean
+          p_id: string
+          p_label: string
+          p_lat: number
+          p_line: string
+          p_lng: number
+          p_name: string
+          p_note: string
+          p_phone: string
+          p_postcode: string
+          p_state: string
+          p_unit: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      support_add_message: {
+        Args: {
+          p_attachments?: string[]
+          p_body: string
+          p_guest: string
+          p_reopen?: boolean
+          p_request_id: string
+          p_ticket: string
+          p_user: string
+        }
+        Returns: string
+      }
+      support_attach: {
+        Args: {
+          p_attachments: string[]
+          p_guest: string
+          p_message: string
+          p_ticket: string
+          p_user: string
+        }
+        Returns: undefined
+      }
+      support_close_ticket: {
+        Args: {
+          p_action: string
+          p_guest: string
+          p_ticket: string
+          p_user: string
+        }
+        Returns: string
+      }
+      support_expire_resolved: {
+        Args: { p_guest: string; p_user: string }
+        Returns: undefined
+      }
+      support_mark_read: {
+        Args: {
+          p_guest: string
+          p_message: string
+          p_ticket: string
+          p_user: string
+        }
+        Returns: undefined
+      }
+      support_staff_update: {
+        Args: {
+          p_body?: string
+          p_request_id?: string
+          p_staff: string
+          p_status?: string
+          p_ticket: string
+        }
+        Returns: string
+      }
+      support_submit_feedback: {
+        Args: {
+          p_body: string
+          p_guest: string
+          p_request_id: string
+          p_topic: string
+          p_user: string
+        }
+        Returns: string
+      }
+      support_submit_ticket: {
+        Args: {
+          p_attachments?: string[]
+          p_body: string
+          p_category: string
+          p_force?: boolean
+          p_guest: string
+          p_items?: Json
+          p_order_id?: string
+          p_parent?: string
+          p_request_id: string
+          p_resolution?: string
+          p_subject: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      support_ticket_detail: {
+        Args: {
+          p_before?: string
+          p_before_id?: string
+          p_guest: string
+          p_limit?: number
+          p_ticket: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      support_ticket_list: {
+        Args: {
+          p_before?: string
+          p_before_id?: string
+          p_filter?: string
+          p_guest: string
+          p_limit?: number
+          p_user: string
+        }
+        Returns: Json
+      }
+      sync_notification_reminders: {
+        Args: { p_guest: string; p_user: string }
+        Returns: undefined
+      }
+      take_erasure_work: {
+        Args: { p_limit?: number; p_user_id?: string }
+        Returns: {
+          created_at: string
+          files: string[]
+          next_try_at: string
+          sign_in_done: boolean
+          tries: number
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "account_erasures"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      take_guest_turn: {
+        Args: {
+          p_action: string
+          p_guest: string
+          p_network: string
+          p_request_id: string
+          p_table: string
+        }
+        Returns: number
+      }
+      update_member_profile: {
+        Args: {
+          p_avatar: string
+          p_display_name: string
+          p_dob: string
+          p_full_name: string
+          p_phone: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+    }
+    Enums: {
+      app_role: "admin" | "staff"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      app_role: ["admin", "staff"],
+    },
+  },
+} as const

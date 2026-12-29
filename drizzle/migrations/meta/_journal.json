@@ -1,0 +1,153 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798132558262,
+      "tag": "0000_import_accounts_orders_points_coupons_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798132595345,
+      "tag": "0001_orders_live_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798137120228,
+      "tag": "0002_dine_in_tables_sessions_bills",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798140746834,
+      "tag": "0003_pickup_branches_payments_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798141618910,
+      "tag": "0004_orders_status_forward_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798143764378,
+      "tag": "0005_delivery_addresses_fees_tracking_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798213864487,
+      "tag": "0006_membership_tiers_points_ledger_rewards_coupons",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798225824730,
+      "tag": "0007_membership_refund_points_and_fulfilled_qualification",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798226330662,
+      "tag": "0008_membership_history_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798229382132,
+      "tag": "0009_orders_history_expiry_reasons_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798232583989,
+      "tag": "0010_customer_notification_centre",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798232630603,
+      "tag": "0011_notification_reward_event_mapping",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798232819573,
+      "tag": "0012_notification_expiry_and_read_timing",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798233068702,
+      "tag": "0013_notification_delivery_failure_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798307988706,
+      "tag": "0014_customer_support_enquiries_photos_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798310268920,
+      "tag": "0015_support_tables_documentation",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798488879979,
+      "tag": "0016_staff_roles_proven_email_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798488889776,
+      "tag": "0017_account_deletion_welcome_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798488896655,
+      "tag": "0018_guest_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798488903556,
+      "tag": "0019_daily_order_numbers_pickup_phone",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798488910103,
+      "tag": "0020_link_guest_bill",
+      "breakpoints": true
+    }
+  ]
+}
