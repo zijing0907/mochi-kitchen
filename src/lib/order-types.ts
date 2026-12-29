@@ -232,6 +232,10 @@ export type CancelResult = { ok: true; order: Order } | { ok: false; error: "too
 
 export type TableCheck = { ok: true; table: string; minutes: number } | { ok: false };
 
+/** Whether someone may open the staff pages, or why not. */
+export type StaffAccess =
+  { access: "granted"; roles: Role[] } | { access: "denied" | "unconfirmed" | "ended" };
+
 /** What staff see: every order, and whether a member or a guest placed it. */
 export type StaffOrder = Order & { guest: boolean };
 export type TeamMember = { userId: string; email: string; role: Role };

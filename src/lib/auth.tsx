@@ -134,11 +134,15 @@ export async function confirmPassword(
   return error.code === "invalid_credentials" ? "wrong" : "failed";
 }
 
-/** Emails the member a link to choose a new password. */
-export async function sendPasswordLink(email: string): Promise<boolean> {
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+/** Asks the sign-in service to email a link that leads to `/reset-password`. */
+export const askPasswordLink = (email: string) =>
+  supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${window.location.origin}/reset-password`,
   });
+
+/** Emails the member a link to choose a new password. */
+export async function sendPasswordLink(email: string): Promise<boolean> {
+  const { error } = await askPasswordLink(email);
   return !error;
 }
 

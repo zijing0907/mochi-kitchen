@@ -33,6 +33,7 @@ import { Route as OrderOrderIdRouteImport } from './routes/order/$orderId'
 import { Route as PickupOrderIdRouteImport } from './routes/pickup/$orderId'
 import { Route as PromotionsIdRouteImport } from './routes/promotions.$id'
 import { Route as ReceiptOrderIdRouteImport } from './routes/receipt/$orderId'
+import { Route as StaffLoginRouteImport } from './routes/staff.login'
 import { Route as SupportIndexRouteImport } from './routes/support/index'
 import { Route as SupportTicketIdRouteImport } from './routes/support/$ticketId'
 import { Route as SupportNewRouteImport } from './routes/support/new'
@@ -156,6 +157,11 @@ const ReceiptOrderIdRoute = ReceiptOrderIdRouteImport.update({
   path: '/receipt/$orderId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffLoginRoute = StaffLoginRouteImport.update({
+  id: '/staff/login',
+  path: '/staff/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SupportIndexRoute = SupportIndexRouteImport.update({
   id: '/support/',
   path: '/support/',
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/pickup/$orderId': typeof PickupOrderIdRoute
   '/promotions/$id': typeof PromotionsIdRoute
   '/receipt/$orderId': typeof ReceiptOrderIdRoute
+  '/staff/login': typeof StaffLoginRoute
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
@@ -224,6 +231,7 @@ export interface FileRoutesByTo {
   '/pickup/$orderId': typeof PickupOrderIdRoute
   '/promotions/$id': typeof PromotionsIdRoute
   '/receipt/$orderId': typeof ReceiptOrderIdRoute
+  '/staff/login': typeof StaffLoginRoute
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support': typeof SupportIndexRoute
@@ -254,6 +262,7 @@ export interface FileRoutesById {
   '/pickup/$orderId': typeof PickupOrderIdRoute
   '/promotions/$id': typeof PromotionsIdRoute
   '/receipt/$orderId': typeof ReceiptOrderIdRoute
+  '/staff/login': typeof StaffLoginRoute
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
@@ -284,6 +293,7 @@ export interface FileRouteTypes {
     | '/pickup/$orderId'
     | '/promotions/$id'
     | '/receipt/$orderId'
+    | '/staff/login'
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
@@ -312,6 +322,7 @@ export interface FileRouteTypes {
     | '/pickup/$orderId'
     | '/promotions/$id'
     | '/receipt/$orderId'
+    | '/staff/login'
     | '/support/$ticketId'
     | '/support/new'
     | '/support'
@@ -341,6 +352,7 @@ export interface FileRouteTypes {
     | '/pickup/$orderId'
     | '/promotions/$id'
     | '/receipt/$orderId'
+    | '/staff/login'
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
@@ -370,6 +382,7 @@ export interface RootRouteChildren {
   PickupOrderIdRoute: typeof PickupOrderIdRoute
   PromotionsIdRoute: typeof PromotionsIdRoute
   ReceiptOrderIdRoute: typeof ReceiptOrderIdRoute
+  StaffLoginRoute: typeof StaffLoginRoute
   SupportTicketIdRoute: typeof SupportTicketIdRoute
   SupportNewRoute: typeof SupportNewRoute
   SupportIndexRoute: typeof SupportIndexRoute
@@ -545,6 +558,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReceiptOrderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff/login': {
+      id: '/staff/login'
+      path: '/staff/login'
+      fullPath: '/staff/login'
+      preLoaderRoute: typeof StaffLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/support/': {
       id: '/support/'
       path: '/support'
@@ -604,6 +624,7 @@ const rootRouteChildren: RootRouteChildren = {
   PickupOrderIdRoute: PickupOrderIdRoute,
   PromotionsIdRoute: PromotionsIdRoute,
   ReceiptOrderIdRoute: ReceiptOrderIdRoute,
+  StaffLoginRoute: StaffLoginRoute,
   SupportTicketIdRoute: SupportTicketIdRoute,
   SupportNewRoute: SupportNewRoute,
   SupportIndexRoute: SupportIndexRoute,

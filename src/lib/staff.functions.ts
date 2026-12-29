@@ -4,9 +4,21 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import { finishErasures } from "./erasure.server";
-import { ROLES, STAFF_STATUSES, type InviteResult, type StaffBoard } from "./order-types";
+import {
+  ROLES,
+  STAFF_STATUSES,
+  type InviteResult,
+  type StaffAccess,
+  type StaffBoard,
+} from "./order-types";
 import { callerRoles, ORDER_COLUMNS, setOrderStatus, toOrder } from "./orders.server";
+import { staffAccess } from "./staff-access.server";
 import { cancelInvite, inviteStaff, readTeam, removeRole } from "./team.server";
+
+/** Asked when someone signs in as staff, and again whenever a staff page opens. */
+export const checkStaffAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }): Promise<StaffAccess> => staffAccess(context));
 
 /** Recent orders for staff and admins; admins also get the team and its invitations. Everyone else gets nothing. */
 export const getStaffBoard = createServerFn({ method: "GET" })

@@ -2,12 +2,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  browser,
   confirmed,
   db,
   forget,
   join,
   must,
   newAddress,
+  PASSWORD,
   rolesOf,
   unconfirmed,
   waved,
@@ -292,6 +294,57 @@ describe.skipIf(!enabled)("staff roles", () => {
       expect(await seen()).toBe(1);
       must(await db().from("user_roles").delete().eq("user_id", staff.id).select());
       expect(await seen()).toBe(0);
+    });
+  });
+
+  describe("open the staff pages", () => {
+    const enter = async ({ client, id }: Person) => {
+      const { staffAccess } = await import("@/lib/staff-access.server");
+      const { claims } = must(await client.auth.getClaims());
+      return staffAccess({ supabase: client, userId: id, claims });
+    };
+
+    it.each(["staff", "admin"] as const)("to %s, and say so", async (role) => {
+      expect(await enter(await withRole(role))).toEqual({ access: "granted", roles: [role] });
+    });
+
+    it("to someone invited, the first time they sign in", async () => {
+      const { inviteStaff } = await team();
+      const email = newAddress("invited");
+      expect(await inviteStaff(admin.id, email, "staff")).toBe("invited");
+      const invited = await confirmed(email);
+      expect(await enter(invited)).toEqual({ access: "granted", roles: ["staff"] });
+      expect(await invitesFor(email)).toHaveLength(0);
+    });
+
+    it("not to a customer, nor to someone whose invitation is for an address they never proved", async () => {
+      expect(await enter(await confirmed())).toEqual({ access: "denied" });
+      const thief = await waved();
+      await invite(thief.email, "admin");
+      expect(await enter(thief)).toEqual({ access: "denied" });
+    });
+
+    it("no more once the role was taken away, with the same sign-in", async () => {
+      const { removeRole } = await team();
+      const staff = await withRole("staff");
+      expect(await enter(staff)).toMatchObject({ access: "granted" });
+      expect(await removeRole(admin.id, staff.id, "staff")).toBe("removed");
+      expect(await enter(staff)).toEqual({ access: "denied" });
+    });
+
+    // The token itself stays good for up to an hour, on a tablet somebody forgot, say.
+    it("no more once they signed out everywhere, or the account is gone", async () => {
+      const staff = await withRole("staff");
+      const elsewhere = browser();
+      const again = { email: staff.email, password: PASSWORD };
+      expect((await elsewhere.auth.signInWithPassword(again)).error).toBeNull();
+      expect((await elsewhere.auth.signOut()).error).toBeNull();
+      expect(await enter(staff)).toEqual({ access: "ended" });
+
+      const gone = await withRole("staff");
+      must(await db().from("user_roles").delete().eq("user_id", gone.id).select());
+      expect((await db().auth.admin.deleteUser(gone.id)).error).toBeNull();
+      expect(await enter(gone)).toEqual({ access: "ended" });
     });
   });
 });

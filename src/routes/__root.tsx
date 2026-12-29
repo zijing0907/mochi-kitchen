@@ -3,6 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useMatch,
   useRouter,
   useLocation,
   HeadContent,
@@ -160,9 +161,13 @@ function Page() {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { pathname } = useLocation();
-  const [splash, setSplash] = useState(true);
+  // The launch screen welcomes customers; the café's own people go straight to work.
+  const [splash, setSplash] = useState(() => !pathname.startsWith("/staff"));
   const closeSplash = useCallback(() => setSplash(false), []);
   const scroller = useRef<HTMLElement>(null);
+
+  // The staff sign-in has the whole screen. Everything else is the phone app in its frame.
+  const wide = useMatch({ from: "/staff/login", shouldThrow: false }) !== undefined;
 
   // Each tab opens at its top, like switching pages in a phone app.
   useEffect(() => {
@@ -172,33 +177,40 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-          <AuthProvider>
-            <StoreProvider>
-              <NotificationProvider>
-              <div className="min-h-dvh bg-stage sm:flex sm:items-center sm:justify-center sm:py-6 print:block print:min-h-0 print:bg-white print:py-0">
-                <div
-                  id="phone-frame"
-                  className="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-background sm:h-[min(880px,calc(100dvh-3rem))] sm:rounded-[2.25rem] sm:shadow-phone"
-                >
-                  <main
-                    ref={scroller}
-                    id="app-scroll"
-                    className="no-scrollbar relative flex-1 overflow-y-auto"
-                  >
-                    {/* Required: nested routes render here. Removing its <Outlet /> breaks all child routes. */}
-                    <Page />
-                  </main>
-                  <TabBar />
-                  <DiningNotice />
-                  <LangSwitch />
-                  {splash ? <Splash onDone={closeSplash} /> : <OrderModeSheet />}
-                  {!splash && <LinkBillSheet />}
+        <AuthProvider>
+          <StoreProvider>
+            <NotificationProvider>
+              {wide ? (
+                <>
+                  <Outlet />
                   <Toaster position="top-center" />
+                </>
+              ) : (
+                <div className="min-h-dvh bg-stage sm:flex sm:items-center sm:justify-center sm:py-6 print:block print:min-h-0 print:bg-white print:py-0">
+                  <div
+                    id="phone-frame"
+                    className="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-background sm:h-[min(880px,calc(100dvh-3rem))] sm:rounded-[2.25rem] sm:shadow-phone"
+                  >
+                    <main
+                      ref={scroller}
+                      id="app-scroll"
+                      className="no-scrollbar relative flex-1 overflow-y-auto"
+                    >
+                      {/* Required: nested routes render here. Removing its <Outlet /> breaks all child routes. */}
+                      <Page />
+                    </main>
+                    <TabBar />
+                    <DiningNotice />
+                    <LangSwitch />
+                    {splash ? <Splash onDone={closeSplash} /> : <OrderModeSheet />}
+                    {!splash && <LinkBillSheet />}
+                    <Toaster position="top-center" />
+                  </div>
                 </div>
-              </div>
+              )}
             </NotificationProvider>
-            </StoreProvider>
-          </AuthProvider>
+          </StoreProvider>
+        </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>
   );

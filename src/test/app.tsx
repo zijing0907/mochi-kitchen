@@ -6,7 +6,14 @@ import type { DeliveryPlace, DeliveryRules } from "@/lib/delivery";
 import type { Membership, MembershipRules } from "@/lib/membership";
 import type { Notification, NotificationFeed } from "@/lib/notifications";
 import type { HistoryPage, OrderDetail } from "@/lib/order-history";
-import type { Account, GuestData, Order, SaveAddressResult, TableCheck } from "@/lib/order-types";
+import type {
+  Account,
+  GuestData,
+  Order,
+  SaveAddressResult,
+  StaffAccess,
+  TableCheck,
+} from "@/lib/order-types";
 import type { Branch } from "@/lib/pickup";
 import type { TicketDetail, TicketList, TicketSummary } from "@/lib/support";
 import { getRouter } from "@/router";
@@ -58,7 +65,12 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     uploadPhoto: vi.fn(),
     /** The sign-in service checking an email and password. */
     signIn: vi.fn(),
+    /** The sign-in service emailing a link for a new password, and saving that password. */
+    sendLink: vi.fn(),
+    savePassword: vi.fn(),
     joinMember: vi.fn(),
+    /** Whether the staff pages open, if that is not simply up to the account's roles. */
+    access: null as unknown,
     /** What the staff desk shows. */
     board: null as unknown,
     addMember: vi.fn(),
@@ -81,7 +93,10 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
 });
 export { fake };
 
-vi.mock("@/integrations/supabase/client", () => {
+vi.mock("@/integrations/supabase/client", async () => {
+  const { AuthRetryableFetchError } = await import("@supabase/supabase-js");
+  const offline = (what: string) =>
+    fake.trouble.has(what) ? new AuthRetryableFetchError(`No connection: ${what}`, 0) : null;
   const tell = (event: string) => {
     for (const listener of fake.listeners) listener(event, fake.session);
   };
@@ -95,13 +110,22 @@ vi.mock("@/integrations/supabase/client", () => {
             data: { subscription: { unsubscribe: () => fake.listeners.delete(listener) } },
           };
         },
-        getUser: async () => ({ data: { user: fake.session?.user ?? null } }),
-        signInWithPassword: fake.signIn,
-        signOut: async () => {
-          fake.session = null;
-          tell("SIGNED_OUT");
-          return { error: null };
+        getSession: async () => {
+          const error = offline("session");
+          return { data: { session: error ? null : fake.session }, error };
         },
+        signInWithPassword: fake.signIn,
+        // Without a connection only this browser's own copy of the session can go.
+        signOut: async ({ scope = "global" } = {}) => {
+          const error = offline("signOut");
+          if (!error || scope === "local") {
+            fake.session = null;
+            tell("SIGNED_OUT");
+          }
+          return { error };
+        },
+        resetPasswordForEmail: fake.sendLink,
+        updateUser: fake.savePassword,
       },
     },
   };
@@ -111,6 +135,11 @@ vi.mock("@/lib/member.functions", () => ({ joinMember: fake.joinMember }));
 vi.mock("@/lib/staff.functions", async (original) => ({
   ...(await original<object>()),
   getStaffBoard: ask("board", () => fake.board),
+  checkStaffAccess: ask("access", (): StaffAccess => {
+    if (fake.access) return fake.access as StaffAccess;
+    const { roles } = fake.accounts.get(fake.session?.user.id ?? "") as Account;
+    return roles.length > 0 ? { access: "granted", roles } : { access: "denied" };
+  }),
   addTeamMember: fake.addMember,
   cancelTeamInvite: fake.cancelInvite,
 }));
@@ -424,8 +453,12 @@ export async function open(path = "/", { skip = true } = {}): Promise<Opened> {
   queryClient.setDefaultOptions({ ...own, queries: { ...own.queries, retry: false } });
   const router = createRouter({ routeTree, history, context: { queryClient } });
   render(<RouterProvider router={router} />);
-  const launchScreen = await screen.findByRole("button", { name: /^(Skip|跳过)/ });
-  if (skip) fireEvent.click(launchScreen);
+  // The café's own people do not get the customers' launch screen.
+  if (path.startsWith("/staff")) await screen.findByRole("main");
+  else {
+    const launchScreen = await screen.findByRole("button", { name: /^(Skip|跳过)/ });
+    if (skip) fireEvent.click(launchScreen);
+  }
   await settle();
   return { url: () => router.state.location.href, back: () => history.back() };
 }
@@ -436,7 +469,8 @@ export const goTo = (tab: string) =>
     within(screen.getByTestId("tab-bar")).getByRole("link", { name: tab, hidden: true }),
   );
 
-const sessionFor = (userId: string) => ({ user: { id: userId, email: "member@example.test" } });
+export const EMAIL = "member@example.test";
+const sessionFor = (userId: string) => ({ user: { id: userId, email: EMAIL } });
 /** This browser is already signed in when the app is opened. */
 export const signedInAs = (userId: string, account: Account) => {
   fake.accounts.set(userId, account);
@@ -523,6 +557,9 @@ beforeEach(() => {
   fake.eraseProfile.mockReset();
   fake.uploadPhoto.mockReset();
   fake.signIn.mockReset();
+  fake.sendLink.mockReset().mockResolvedValue({ error: null });
+  fake.savePassword.mockReset().mockResolvedValue({ error: null });
+  fake.access = null;
   fake.joinMember.mockReset().mockResolvedValue("member");
   fake.board = { allowed: false };
   fake.addMember.mockReset();

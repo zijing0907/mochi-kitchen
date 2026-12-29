@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import avatar from "@/assets/avatar.webp";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
+import { useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/reset-password")({
 
 function ResetPasswordPage() {
   const { t } = useI18n();
+  const { roles } = useStore();
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,8 @@ function ResetPasswordPage() {
           return;
         }
         toast.success(t("passwordSaved"));
-        void navigate({ to: "/me", replace: true });
+        // Staff go back to work, and customers to their own page.
+        void navigate({ to: roles.length > 0 ? "/staff" : "/me", replace: true });
       })
       .finally(() => setBusy(false));
   };

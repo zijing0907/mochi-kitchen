@@ -12,6 +12,15 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * The staff sign-in shows the café picture `above` the form where there is room for both, and
+ * `beside` it on a landscape tablet or desktop. `low` is the little room an on-screen keyboard
+ * leaves: only what it takes to sign in stays.
+ */
+@custom-variant above (@container page (min-width: 40rem) and (min-height: 50rem));
+@custom-variant beside (@media (min-width: 56rem) and (min-height: 30rem) and (orientation: landscape));
+@custom-variant low (@container form (max-height: 32rem));
+
+/*
  * Design system definition.
  *
  * The design lives in this file: oklch color tokens on the shadcn variables
@@ -125,6 +134,21 @@
   --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
   --sidebar-border: oklch(0.929 0.013 255.508);
   --sidebar-ring: oklch(0.704 0.04 256.788);
+}
+
+/* The café's own side: ivory paper, espresso ink, peach panels and terracotta for actions. */
+.staff {
+  --background: oklch(0.985 0.007 53);
+  --foreground: oklch(0.274 0.076 40);
+  --ink: var(--foreground);
+  --card: oklch(0.992 0.003 68);
+  --primary: oklch(0.54 0.151 37);
+  --secondary: oklch(0.93 0.038 62);
+  --secondary-foreground: oklch(0.469 0.144 37);
+  --muted-foreground: oklch(0.52 0.038 57);
+  --border: oklch(0.632 0.033 56);
+  --ring: var(--primary);
+  --blush: oklch(0.808 0.103 35);
 }
 
 .dark {
