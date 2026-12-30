@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils";
 import { OrderLines, PaceIcon, PaidPill, StaffModeIcon, StatePill, TONES } from "./order-parts";
 import { useOpenDetails } from "./OrderLink";
 import { StepButton, useSteps } from "./OrderSteps";
+import { SquareButton } from "./SquareButton";
 import { menu, menuItem } from "./styles";
 
 /** How long a finished order stays open, so it can be seen that it worked. */
@@ -159,23 +160,6 @@ function Details({ id, close }: { id: string; close: () => void }) {
         <LoadNote load={load} failed={t("orderLoadFailed")} />
       )}
     </>
-  );
-}
-
-function SquareButton({
-  label,
-  icon: Icon,
-  ...props
-}: { label: string; icon: LucideIcon } & Omit<React.ComponentProps<"button">, "className">) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      {...props}
-      className="flex size-11.5 shrink-0 items-center justify-center rounded-xl bg-muted outline-hidden hover:brightness-97 focus-visible:ring-2 focus-visible:ring-ring active:brightness-94"
-    >
-      <Icon aria-hidden="true" className="size-6" />
-    </button>
   );
 }
 
@@ -453,7 +437,8 @@ function Total({ label, amount }: { label: string; amount: number }) {
 
 function Money({ order, money }: { order: OpenOrder; money: NonNullable<OrderDetails["money"]> }) {
   const { t } = useI18n();
-  const { subtotal, discount, deliveryFee, total, method, billPaid } = money;
+  const { subtotal, discount, deliveryFee, total, method } = money;
+  const billPaid = order.desk?.billPaid ?? null;
   const delivery = order.mode === "delivery";
   const atTable = order.mode === "dinein";
   const payment = order.desk?.payment;

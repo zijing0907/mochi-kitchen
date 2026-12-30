@@ -1,7 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-
-import type { OrderDetails } from "@/lib/staff";
 
 import {
   ADMIN,
@@ -200,11 +198,11 @@ describe("the branch someone works at", () => {
   });
 
   it("is named with a table in the whole café's orders, because each may have an A01", async () => {
-    const places = () => orders().map((text) => /^Table A01( · [A-Z]+)?/.exec(text)?.[0]);
+    const places = () => orders().map((text) => /^Table A01([A-Z]{4})?/.exec(text)?.[0]);
     worksAs(ADMIN);
     fake.staffOrders = [klcc, ttdi].map(({ id }) => makeRound(makeTable("A01", { branchId: id })));
     await open(STAFF);
-    expect(places()).toEqual(["Table A01 · KLCC", "Table A01 · TTDI"]);
+    expect(places()).toEqual(["Table A01KLCC", "Table A01TTDI"]);
     await chooseBranch("TTDI");
     expect(places()).toEqual(["Table A01"]);
   });
@@ -249,150 +247,20 @@ describe("when someone's access changes while they work", () => {
   it("takes money and customers off the screen with the role that needs them", async () => {
     worksAs(staffAt([klcc, "cashier"]));
     await open(STAFF);
-    expect(orders()[0]).toMatch(/Gina Guest \+60123456789.*RM 44\.00/);
+    expect(orders()[0]).toMatch(/Guest.*RM 44\.00Paid online/);
     fake.staff.set(MEMBER, staffAt([klcc, "kitchen"]));
     await ringBell();
     expect(orders()[0]).toMatch(/2×Little Bear Latte/);
-    expect(document.body.textContent).not.toMatch(/Gina|60123456789|RM /);
+    expect(document.body.textContent).not.toMatch(/Guest|Gina|60123456789|RM |Paid/);
   });
 
   it("closes the team page with the manager's role", async () => {
     worksAs(staffAt([klcc, "manager"]));
     await open("/staff/team");
-    expect(screen.getByRole("heading", { name: "Staff roles" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Team roles & permissions" })).toBeVisible();
     fake.staff.set(MEMBER, staffAt([klcc, "cashier"]));
     await ringBell();
     expect(screen.getByText("This page isn't part of your role at this branch.")).toBeVisible();
     expect(menu().queryByRole("link", { name: "Team" })).toBeNull();
-  });
-});
-
-describe("the orders page", () => {
-  beforeEach(() => {
-    worksAs(staffAt([klcc, "kitchen"]));
-    fake.staffOrders = [order()];
-  });
-
-  it("moves an order along, and shows it", async () => {
-    await open(STAFF);
-    const [first] = fake.staffOrders as OrderDetails[];
-    fake.moveOrder.mockImplementation(async () => {
-      fake.staffOrders = [{ ...first!, status: "preparing", isNew: false, startedAt: Date.now() }];
-      return "moved";
-    });
-    tap("Start");
-    await settle();
-    expect(orders()[0]).toMatch(/Preparing.*In prep <1 min/);
-    expect(fake.moveOrder).toHaveBeenCalledExactlyOnceWith({
-      data: { id: first!.id, status: "preparing" },
-    });
-  });
-
-  it("tells a new round at a table from one that is being made, until somebody starts on it", async () => {
-    const table = makeTable("A01");
-    const made = makeRound(table, { startedAt: Date.now() });
-    const round = makeRound(table, { round: 2 });
-    fake.staffOrders = [made, round];
-    fake.moveOrder.mockImplementation(async () => {
-      fake.staffOrders = [made, { ...round, isNew: false, startedAt: Date.now() }];
-      return "moved";
-    });
-    await open(STAFF);
-    const shown = () => screen.getAllByTestId("staff-order").map((o) => within(o));
-    expect(shown()[0]!.getByText("New")).toBeVisible();
-    expect(shown()[0]!.getByText("Round 2")).toBeVisible();
-    expect(shown()[1]!.getByText("Preparing")).toBeVisible();
-    expect(shown()[1]!.getByRole("button", { name: "Mark ready" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "1 new order" })).toBeVisible();
-
-    tap("Start");
-    await settle();
-    expect(shown()[0]!.getByText("Preparing")).toBeVisible();
-    expect(fake.moveOrder).toHaveBeenCalledWith({ data: { id: round.id, status: "preparing" } });
-    expect(screen.queryByText("New")).toBeNull();
-    expect(screen.getByRole("button", { name: "New orders" })).toBeVisible();
-  });
-
-  it("lists what is still to do first, and below it what is finished", async () => {
-    worksAs(staffAt([klcc, "cashier"]));
-    fake.staffOrders = [
-      order({ pickupNo: "P003", status: "done", completedAt: Date.now() }),
-      order({ pickupNo: "P002", status: "preparing", startedAt: Date.now() }),
-      order({ pickupNo: "P001" }),
-      makeDelivery({ status: "done", completedAt: Date.now() }),
-    ];
-    await open(STAFF);
-    const names = () => orders().map((text) => /P00\d|Delivery/.exec(text)?.[0]);
-    expect(names()).toEqual(["P001", "P002", "P003", "Delivery"]);
-    expect(screen.getByRole("heading", { name: "Finished" })).toBeVisible();
-    expect(within(screen.getAllByTestId("staff-order")[2]!).queryByRole("button")).toBeNull();
-    tap("Pickup");
-    await settle();
-    expect(names()).toEqual(["P001", "P002", "P003"]);
-    // Only those that are still to be made: a finished one is none of them.
-    await open(`${STAFF}?state=preparing`);
-    expect(names()).toEqual(["P002"]);
-    expect(screen.queryByRole("heading", { name: "Finished" })).toBeNull();
-    tap("Show more than “Preparing”");
-    await settle();
-    expect(names()).toEqual(["P001", "P002", "P003", "Delivery"]);
-  });
-
-  it.each([
-    ["the kitchen", "kitchen" as const, 0],
-    ["the desk", "cashier" as const, 1],
-  ])("lets the desk hand an order over: %s", async (_, role, buttons) => {
-    worksAs(staffAt([klcc, role]));
-    // A rider hands over a delivery.
-    fake.staffOrders = [
-      order({ status: "ready", readyAt: Date.now() }),
-      makeDelivery({ status: "ready", readyAt: Date.now() }),
-    ];
-    await open(STAFF);
-    expect(orders()).toHaveLength(2);
-    expect(screen.queryAllByRole("button", { name: "Collected" })).toHaveLength(buttons);
-    expect(screen.queryAllByRole("button", { name: /Start|Mark|Served|Collected/ })).toHaveLength(
-      buttons,
-    );
-  });
-
-  it.each([
-    ["changed", "Someone was faster: this order has already moved on."],
-    ["forbidden", "Your role doesn't allow this."],
-    ["not_found", "That didn't work. The order may have changed in the meantime."],
-    ["failed", "That didn't work. The order may have changed in the meantime."],
-  ])("says when it did not move: %s", async (result, says) => {
-    fake.moveOrder.mockResolvedValue(result);
-    await open(STAFF);
-    tap("Start");
-    expect(await screen.findByText(says)).toBeInTheDocument();
-    // And it can be tried again.
-    await settle();
-    expect(screen.getByRole("button", { name: "Start" })).toHaveAttribute("aria-disabled", "false");
-  });
-
-  it("says when the orders could not be loaded, instead of that there are none", async () => {
-    fake.trouble.set("openOrders", "fails");
-    await open(STAFF);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Mochi couldn't load the orders.");
-    expect(screen.queryByText("No orders yet")).toBeNull();
-    fake.trouble.clear();
-    tap("Try again");
-    await waitFor(() => expect(orders()).toHaveLength(1));
-  });
-
-  it("shows what is still to do also when the finished ones could not be loaded", async () => {
-    fake.trouble.set("staffOrders", "fails");
-    await open(STAFF);
-    expect(orders()).toHaveLength(1);
-    expect(screen.getByRole("alert")).toHaveTextContent("Mochi couldn't load the orders.");
-  });
-
-  it("prints a table's code only for an admin", async () => {
-    await open(STAFF);
-    expect(screen.queryByLabelText("Table number")).toBeNull();
-    worksAs(ADMIN);
-    await open(STAFF);
-    expect(screen.getByLabelText("Table number")).toHaveValue("A01");
   });
 });

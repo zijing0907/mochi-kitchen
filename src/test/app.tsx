@@ -14,11 +14,13 @@ import type {
   OpenOrder,
   OpenOrders,
   OrderDetails,
+  PastOrder,
+  PastOrders,
   StaffAccess,
   StaffMe,
-  StaffOrder,
   StaffTable,
   Team,
+  Wanted,
 } from "@/lib/staff";
 import type { TicketDetail, TicketList, TicketSummary } from "@/lib/support";
 import { getRouter } from "@/router";
@@ -154,7 +156,8 @@ vi.mock("@/integrations/supabase/client", async () => {
 vi.mock("@/integrations/lovable/index", () => ({ lovable: {} }));
 vi.mock("@/lib/member.functions", () => ({ joinMember: fake.joinMember }));
 vi.mock("@/lib/staff.functions", async (original) => {
-  const { isOpen, roleAt, roleCan } = await import("@/lib/staff");
+  const { isOpen, PAST_STATUSES, roleAt, roleCan } = await import("@/lib/staff");
+  const { goesBy } = await import("@/lib/staff-list");
   type AtBranch = { data: { branchId: string | null } };
   type OneOrder = { data: { branchId: string | null; orderId: string } };
   const me = () => fake.staff.get(fake.session?.user.id ?? "") as StaffMe | undefined;
@@ -180,9 +183,18 @@ vi.mock("@/lib/staff.functions", async (original) => {
       return who ? { access: "granted", me: who } : { access: "denied" };
     }),
     // Like the database, these answer for one branch, and only to those who may do this there.
-    getStaffOrders: ask("staffOrders", (request: AtBranch): StaffOrder[] | null =>
-      ordersFor(request),
-    ),
+    getPastOrders: ask("pastOrders", (request: AtBranch & { data: Wanted }): PastOrders | null => {
+      if (!roleCan(roleHere(request), "orders")) return null;
+      const { show, number, oldestFirst, limit } = request.data;
+      const orders = ordersFor(request)!
+        .filter(({ status, mode }) => PAST_STATUSES.includes(status) && (!show || mode === show))
+        .filter((order) => number === null || goesBy(order, number))
+        .map(({ money: _, rider: __, completedAt, cancelledAt, ...order }): PastOrder => {
+          return { ...order, changedAt: completedAt ?? cancelledAt ?? order.since };
+        })
+        .sort((a, b) => (oldestFirst ? 1 : -1) * (a.changedAt - b.changedAt));
+      return { orders: orders.slice(0, limit), more: orders.length > limit };
+    }),
     getOpenOrders: ask("openOrders", (request: AtBranch): OpenOrders | null => {
       const orders = ordersFor(request)
         ?.filter(isOpen)

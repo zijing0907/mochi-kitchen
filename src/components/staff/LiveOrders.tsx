@@ -22,6 +22,7 @@ const STATE_NAMES: Record<OrderState, Key> = {
   new: "newOrder",
   preparing: "preparing",
   ready: "readyState",
+  scheduled: "scheduled",
 };
 
 /** Which kind of orders a list shows. */
@@ -89,9 +90,12 @@ export function LiveOrders({
 }) {
   const { t, tn } = useI18n();
   const matching = useMemo(
-    () => watched?.filter(({ order }) => isShown(order, shown)) ?? [],
+    () => watched?.filter((one) => isShown(one, shown)) ?? [],
     [watched, shown],
   );
+  /** Booked, and nothing to do for yet, so they are not among the others. */
+  const later =
+    watched?.filter((one) => isShown(one, { ...shown, state: "scheduled" })).length ?? 0;
   const filtered = shown.show !== undefined || shown.state !== undefined;
   return (
     <section
@@ -101,8 +105,17 @@ export function LiveOrders({
         "@container/live flex min-w-0 flex-col px-3 pt-3 pb-1.5 @min-[44rem]/page:px-3.5",
       )}
     >
-      <div className="flex min-h-10 shrink-0 items-center justify-between gap-3 pl-1">
-        <h2 className={panelTitle}>{t("liveOrders")}</h2>
+      <div className="flex min-h-10 shrink-0 items-center gap-2 pl-1">
+        <h2 className={cn(panelTitle, "mr-auto")}>{t("liveOrders")}</h2>
+        {later > 0 && !shown.state && (
+          <Link
+            to="/staff/orders"
+            search={{ show: shown.show, state: "scheduled" }}
+            className={cn(quietButton, "px-1.5 text-[0.95rem] text-muted-foreground")}
+          >
+            {tn("laterCount", later)}
+          </Link>
+        )}
         {matching.length > 0 && (
           <Link
             to="/staff/orders"
@@ -147,7 +160,7 @@ export function LiveOrders({
 
 // One line per order where there is room; on a phone the time and the button go below the rest.
 const areas =
-  "grid items-center gap-x-2.5 px-2.5 grid-cols-[1.75rem_minmax(0,1fr)_auto] [grid-template-areas:'icon_order_state'_'icon_time_action'] @min-[30rem]/live:grid-cols-[1.75rem_minmax(0,1fr)_8.4rem_5rem_6rem] @min-[30rem]/live:[grid-template-areas:'icon_order_time_state_action'] @min-[36rem]/live:grid-cols-[1.75rem_minmax(0,1fr)_10rem_5.25rem_6.5rem] @min-[39rem]/live:grid-cols-[1.75rem_minmax(0,1fr)_10rem_5.7rem_6.9rem_1rem] @min-[39rem]/live:[grid-template-areas:'icon_order_time_state_action_more']";
+  "grid items-center gap-x-2.5 px-2.5 grid-cols-[1.75rem_minmax(0,1fr)_auto] [grid-template-areas:'icon_order_state'_'icon_time_action'] @min-[30rem]/live:grid-cols-[1.75rem_minmax(0,1fr)_8.4rem_5rem_6rem] @min-[30rem]/live:[grid-template-areas:'icon_order_time_state_action'] @min-[36rem]/live:grid-cols-[1.75rem_minmax(0,1fr)_9.4rem_5.25rem_7.75rem] @min-[39rem]/live:grid-cols-[1.75rem_minmax(0,1fr)_9.4rem_5.7rem_7.75rem_1rem] @min-[39rem]/live:[grid-template-areas:'icon_order_time_state_action_more']";
 
 function Rows({
   first,
@@ -189,7 +202,7 @@ function Rows({
               data-testid="live-order"
               className={cn(
                 areas,
-                "relative min-h-16 flex-1 gap-y-1.5 border-t border-line py-2.5 @min-[30rem]/live:max-h-[6.5rem] @min-[30rem]/live:border-t @min-[30rem]/live:py-1.5",
+                "relative min-h-16 flex-auto gap-y-1.5 border-t border-line py-2.5 @min-[30rem]/live:max-h-[6.5rem] @min-[30rem]/live:flex-1 @min-[30rem]/live:border-t @min-[30rem]/live:py-1.5",
                 pace.tone === "urgent" && !gone && "bg-alert-soft",
                 gone && !doing.has(order.id) && "opacity-55",
               )}

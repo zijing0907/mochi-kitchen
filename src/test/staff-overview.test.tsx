@@ -190,10 +190,10 @@ describe("the live orders", () => {
     );
     await open(STAFF);
     expect(rows().map((row) => row.textContent)).toEqual([
-      "Table A01Round 22× Little Bear Latte, Bear Butter CookiesWaiting 8 minNewStart",
+      "Table A01Round 22× Little Bear Latte, Bear Butter CookiesWaiting 8 minNewStart preparing",
       "Table A02Curry Chicken Rice+3 more3 min overduePreparingMark ready",
       "Pickup P0522× Little Bear LatteUncollected 15 minReadyCollected",
-      "Delivery #00482× Little Bear LatteWaiting 2 minNewStart",
+      "Delivery #00482× Little Bear LatteWaiting 2 minNewStart preparing",
       "Table A022× Little Bear LatteReady 3 minReadyServed",
     ]);
     // The colour only repeats what the words say.
@@ -280,7 +280,7 @@ describe("the next step", () => {
     fireEvent.click(button);
     await settle();
     expect(buttonIn("A01")).toHaveTextContent("Started");
-    // This tap is too late for "Start", and too early for "Mark ready".
+    // This tap is too late for "Start preparing", and too early for "Mark ready".
     fireEvent.click(buttonIn("A01")!);
     await settle();
     expect(fake.moveOrder).toHaveBeenCalledExactlyOnceWith({
@@ -323,18 +323,28 @@ describe("the next step", () => {
     expect(await screen.findByText("Pickup P052 collected")).toBeInTheDocument();
   });
 
-  it("asks before an order for later is started on", async () => {
-    const order = makeOrder({ pickupNo: "P052", when: "scheduled", collectAt: ago(-120) });
-    setOrders(order);
-    await open(STAFF);
-    // It is there and counted, but nobody has to do anything about it yet.
-    expect(rowOf("P052")).toHaveTextContent("Start 1:45 PMScheduled");
-    expect(cards()[0]).toBe("New orders11 for later");
+  it("leaves an order for later alone until it is time, and says where it is", async () => {
+    setOrders(
+      makeOrder({ pickupNo: "P052", when: "scheduled", collectAt: ago(-120) }),
+      makeRound(a01),
+    );
+    const page = await open(STAFF);
+    expect(cards()[0]).toBe("New orders1Oldest <1 min");
+    expect(names()).toEqual(["Table A01"]);
     expect(reasons()).toEqual([]);
-    fireEvent.click(buttonIn("P052")!);
-    expect(question().getByText(/It is booked for 2:00 PM\. Starting at 1:45 PM/)).toBeVisible();
-    await answer("Start now");
-    expect(fake.moveOrder).toHaveBeenCalledWith({ data: { id: order.id, status: "preparing" } });
+    // The bell agrees with the card, and leads to it as well.
+    tap("1 new order");
+    const bell = within(await screen.findByRole("dialog"));
+    expect(bell.getAllByRole("listitem")).toHaveLength(1);
+    expect(bell.getByRole("link", { name: "1 for later" })).toHaveAttribute(
+      "href",
+      "/staff/orders?state=scheduled",
+    );
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await settle();
+    fireEvent.click(screen.getByRole("link", { name: "1 for later" }));
+    await settle();
+    expect(page.url()).toBe("/staff/orders?state=scheduled");
   });
 
   it("is up to a rider once a delivery is ready", async () => {
@@ -532,7 +542,8 @@ describe("what each role sees", () => {
     expect(screen.queryByTestId("tables")).toBeNull();
     expect(fake.asked.has("staffTables")).toBe(false);
     // Handing over is for the desk, and so is whoever keeps it waiting.
-    expect(screen.getAllByRole("button", { name: /^(Start|Collected|Served)$/ })).toHaveLength(1);
+    const steps = { name: /^(Start preparing|Collected|Served)$/ };
+    expect(screen.getAllByRole("button", steps)).toHaveLength(1);
     expect(reasons()).toEqual(["Table A01: Waiting 8 min"]);
     expect(document.body.textContent).not.toMatch(/Gina|60123456789|RM /);
   });
@@ -684,7 +695,7 @@ it("speaks Chinese too", async () => {
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("概览");
   expect(cards().slice(0, 3)).toEqual(["新订单1最久 8 分钟", "制作中11 单超时", "已备好11 单待取"]);
   expect(rows().map((row) => row.textContent)).toEqual([
-    "A01 号桌第 2 轮2× 小熊拿铁等待 8 分钟新订单开始",
+    "A01 号桌第 2 轮2× 小熊拿铁等待 8 分钟新订单开始制作",
     "A02 号桌2× 小熊拿铁超时 3 分钟制作中制作完成",
     "自取 P0522× 小熊拿铁未取餐 15 分钟已备好已取餐",
   ]);

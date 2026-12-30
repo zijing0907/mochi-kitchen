@@ -2,9 +2,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { linkBill } from "@/lib/orders.server";
-import { staffMe } from "@/lib/staff-access.server";
-import { readBillOf, readOpenOrders, readOrder, readTables } from "@/lib/staff-live.server";
-import { moveOrder, readStaffOrders } from "@/lib/staff-orders.server";
+import { PAST_STATUSES, type PastOrder, type Wanted } from "@/lib/staff";
+import { goesBy, toNumber } from "@/lib/staff-list";
+import {
+  readBillOf,
+  readOpenOrders,
+  readOrder,
+  readPastOrders,
+  readTables,
+} from "@/lib/staff-live.server";
+import { moveOrder } from "@/lib/staff-orders.server";
 import { readTeam, saveStaff } from "@/lib/team.server";
 
 import { atWork, confirmed, db, forget, join, must, newGuest, type Person } from "./people";
@@ -20,7 +27,7 @@ describe.skipIf(!enabled)("the staff's overview", () => {
   let [here, there] = ["", ""];
   let [admin, cashier, manager, kitchen, elsewhere, mei] = [] as unknown as Person[];
   beforeAll(async () => {
-    branches.push(...(await Promise.all([1, 2, 3].map(() => openBranch(PLACES.overview)))));
+    branches.push(...(await Promise.all([1, 2, 3, 4].map(() => openBranch(PLACES.overview)))));
     [here, there] = branches as [string, string];
     [admin, cashier, manager, kitchen, elsewhere, mei] = await Promise.all([
       atWork("admin"),
@@ -87,6 +94,7 @@ describe.skipIf(!enabled)("the staff's overview", () => {
   const openFor = async (p: Person, branch: string | null) =>
     (await readOpenOrders(p.id, branch))?.orders;
   const ids = (orders: { id: string }[] | undefined) => orders?.map(({ id }) => id);
+  const all: Wanted = { show: null, number: null, oldestFirst: false, limit: 50 };
   const tableFor = async (p: Person, branch: string | null, id: string) =>
     (await readTables(p.id, branch))?.find((table) => table.id === id);
 
@@ -111,9 +119,6 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       );
       const times = open.map(({ placedAt }) => placedAt);
       expect(times).toEqual([...times].sort((a, b) => b - a));
-      // The list of the latest orders stops long before that, so it is not what is counted.
-      const latest = await readStaffOrders(admin!.id, await staffMe(admin!.client), busy);
-      expect(latest!.length).toBeLessThan(open.length);
     });
 
     it("are only those of that branch, for the people who work there", async () => {
@@ -241,6 +246,7 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       const everything = () =>
         Promise.all([
           readOpenOrders(leaver.id, klcc),
+          readPastOrders(leaver.id, klcc, all),
           readOrder(leaver.id, klcc, id),
           readBillOf(leaver.id, klcc, id),
           readTables(leaver.id, klcc),
@@ -251,8 +257,185 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       )!;
       const off = { userId: leaver.id, role: "cashier", branchId: klcc, active: false, version };
       await saveStaff(admin!.id, off as Parameters<typeof saveStaff>[1]);
-      expect(await everything()).toEqual([null, null, null, null]);
+      expect(await everything()).toEqual([null, null, null, null, null]);
       expect(await moveOrder(leaver.id, id, "preparing")).toBe("forbidden");
+    });
+  });
+
+  describe("the history", () => {
+    // A branch of its own, so nothing that another test leaves behind is in it.
+    let past = "";
+    let own: { id: string; code: string; table_no: string };
+    /** By name. Their numbers are of a 30 February, so no real order ever has the same. */
+    const made: Record<string, string> = {};
+    const named = (orders: PastOrder[] | undefined) =>
+      orders?.map(({ id }) => Object.keys(made).find((name) => made[name] === id) ?? id);
+    const look = async (over: Partial<Wanted> = {}, p = admin!, branch: string | null = past) => {
+      const answer = await readPastOrders(p.id, branch, { ...all, ...over });
+      return answer && { names: named(answer.orders)!, more: answer.more, orders: answer.orders };
+    };
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    beforeAll(async () => {
+      past = branches[3]!;
+      own = await newTable(past, "TERRACE1");
+      const at = (minutes: number, over: Record<string, unknown>) =>
+        order({ branch_id: past, status_changed_at: minutesAgo(minutes), ...over });
+      const drive = {
+        mode: "delivery",
+        delivery_address: { label: "home", line: "12 Road", postcode: "", city: "", state: "" },
+        delivery_lat: 3.9,
+        delivery_lng: 103.3,
+      };
+      made["collected"] = await at(50, {
+        status: "done",
+        order_no: "250230-0047",
+        pickup_no: "P052",
+        pickup_date: "2026-12-30",
+      });
+      made["refunded"] = await at(40, {
+        status: "cancelled",
+        order_no: "250230-0152",
+        payment_status: "refunded",
+      });
+      // From before the numbers had the day in front.
+      made["old"] = await at(900, { status: "done", order_no: "02300047" });
+      made["failed"] = await at(30, {
+        ...drive,
+        status: "delivery_failed",
+        order_no: "250229-0008",
+      });
+      made["withRider"] = await at(5, { ...drive, status: "on_the_way", order_no: "250230-0060" });
+      const guest = { guest: newGuest() };
+      const [served, paid] = [await eat(own, guest), await eat(own, { guest: newGuest() })];
+      Object.assign(made, { served: served.id, paid: paid.id });
+      for (const { id } of [served, paid])
+        for (const status of ["ready", "done"]) await becomes(id, status);
+      await pay(paid.bill);
+      for (const [id, minutes, order_no] of [
+        [served.id, 20, "250230-0070"],
+        [paid.id, 10, "250230-0071"],
+      ] as const)
+        must(
+          await db()
+            .from("orders")
+            .update({ status_changed_at: minutesAgo(minutes), order_no })
+            .eq("id", id)
+            .select("id"),
+        );
+      // None of these belongs there: still to be done, never paid for, or at another branch.
+      await order({ branch_id: past });
+      await eat(own, guest);
+      await order({ branch_id: past, status: "awaiting_payment", payment_status: "pending" });
+      // Another branch may have a table with the same name.
+      const far = await eat(await newTable(there, "TERRACE1"), { guest: newGuest() });
+      for (const status of ["ready", "done"]) await becomes(far.id, status);
+      made["elsewhere"] = await order({
+        branch_id: there,
+        status: "done",
+        order_no: "250230-0048",
+      });
+    });
+
+    it("has what is over or with a rider, from tables and counter alike, by when that was", async () => {
+      const newest = ["withRider", "paid", "served", "failed", "refunded", "collected", "old"];
+      expect(await look()).toMatchObject({ names: newest, more: false });
+      expect((await look({ oldestFirst: true }))!.names).toEqual([...newest].reverse());
+      const { orders } = (await look())!;
+      expect(orders.map(({ status, tableNo, desk }) => [status, tableNo, desk!.payment])).toEqual([
+        ["on_the_way", null, "paid"],
+        ["done", "TERRACE1", "offline"],
+        ["done", "TERRACE1", "offline"],
+        ["delivery_failed", null, "paid"],
+        ["cancelled", null, "refunded"],
+        ["done", null, "paid"],
+        ["done", null, "paid"],
+      ]);
+      // Only a table has a bill, and only what was paid there makes it a paid one.
+      expect(orders.map(({ desk }) => desk!.billPaid)).toEqual([
+        null,
+        true,
+        false,
+        null,
+        null,
+        null,
+        null,
+      ]);
+      expect(Math.abs(orders[0]!.changedAt - (Date.now() - 5 * 60_000))).toBeLessThan(60_000);
+    });
+
+    it("has nothing that is still to be done, and leaves nothing out", async () => {
+      const open = (await openFor(admin!, past))!;
+      expect(open).toHaveLength(2);
+      expect(open.filter(({ status }) => PAST_STATUSES.includes(status))).toEqual([]);
+      const statuses = must(await db().from("orders").select("status").eq("branch_id", past)).map(
+        ({ status }) => status,
+      );
+      const known = new Set<string>([...PAST_STATUSES, "awaiting_payment", "scheduled"]);
+      expect(statuses.filter((status) => !known.has(status))).toEqual([]);
+    });
+
+    it("comes a part at a time, across tables and counter", async () => {
+      expect(await look({ limit: 3 })).toMatchObject({
+        names: ["withRider", "paid", "served"],
+        more: true,
+      });
+      expect(await look({ limit: 3, oldestFirst: true })).toMatchObject({
+        names: ["old", "collected", "refunded"],
+        more: true,
+      });
+      expect((await look({ limit: 7 }))!.more).toBe(false);
+    });
+
+    it("can be only one type", async () => {
+      expect((await look({ show: "dinein" }))!.names).toEqual(["paid", "served"]);
+      expect((await look({ show: "delivery" }))!.names).toEqual(["withRider", "failed"]);
+      expect((await look({ show: "pickup" }))!.names).toEqual(["refunded", "collected", "old"]);
+    });
+
+    it.each([
+      ["#0047", ["collected"]],
+      ["250230-0047", ["collected"]],
+      ["pickup p052", ["collected"]],
+      // The number of the day, a pickup number, or nothing but part of an order's own.
+      ["52", ["refunded", "collected"]],
+      ["2502", ["withRider", "paid", "served", "failed", "refunded", "collected"]],
+      ["0230", ["old"]],
+      ["table terrace1", ["paid", "served"]],
+      ["race", ["paid", "served"]],
+      // What stands in the middle of the day, and what could mean something to the database.
+      ["5023", []],
+      ["P053", []],
+      ["%", []],
+      ["_", []],
+      ["奶茶", []],
+      ["x,status.eq.done", []],
+    ])("finds %j the same way as the open orders do", async (typed, found) => {
+      const number = toNumber(typed)!;
+      expect((await look({ number }))!.names).toEqual(found);
+      const { orders } = (await look())!;
+      expect(named(orders.filter((one) => goesBy(one, number)))).toEqual(found);
+    });
+
+    it("is for the desk of that branch only", async () => {
+      const [desk, cook] = [cashier!, kitchen!];
+      const mine = await order({ status: "done" });
+      expect((await look({}, desk, here))!.names).toContain(mine);
+      // The kitchen is done with it, and everybody else has nothing to do with it.
+      for (const [p, branch] of [
+        [cook, here],
+        [desk, past],
+        [elsewhere!, here],
+        [mei!, here],
+        [desk, null],
+        [manager!, null],
+        [mei!, null],
+      ] as const)
+        expect(await look({}, p, branch)).toBeNull();
+      // Not even whether there is something with that number.
+      expect(await look({ number: "0047" }, cook, here)).toBeNull();
+      expect(await look({ number: "" }, cook, here)).toBeNull();
+      expect((await look({ number: "250230-0048" }, desk, here))!.names).toEqual([]);
+      expect((await look({ number: "250230-0048" }, admin!, null))!.names).toEqual(["elsewhere"]);
     });
   });
 
@@ -374,21 +557,22 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       expect(round).toMatchObject({
         round: 1,
         tableId: table.id,
-        money: { subtotal: 30, discount: 5, total: 25, billPaid: false },
+        desk: { total: 25, billPaid: false, guest: false },
+        money: { subtotal: 30, discount: 5, total: 25 },
       });
       await pay(first.bill);
       expect(await readBillOf(cashier!.id, here, third.id)).toMatchObject({
         paid: true,
         total: 70,
       });
-      expect((await readOrder(cashier!.id, here, first.id))!.money!.billPaid).toBe(true);
-      expect((await readOrder(cashier!.id, here, others.id))!.money!.billPaid).toBe(false);
+      expect((await readOrder(cashier!.id, here, first.id))!.desk!.billPaid).toBe(true);
+      expect((await readOrder(cashier!.id, here, others.id))!.desk!.billPaid).toBe(false);
     });
 
     it("is not there for an order without a table", async () => {
       const id = await order();
       expect(await readBillOf(cashier!.id, here, id)).toBeNull();
-      expect((await readOrder(cashier!.id, here, id))!.money!.billPaid).toBeNull();
+      expect((await readOrder(cashier!.id, here, id))!.desk!.billPaid).toBeNull();
     });
   });
 

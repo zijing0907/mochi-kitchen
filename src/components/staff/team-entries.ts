@@ -54,34 +54,51 @@ const inviteEntry = (invite: TeamInvite, now: number): Entry => ({
   invite,
 });
 
-/** Everyone at a branch, or (null) in the whole café: who works first, then who is still to come, then who left. */
-export const toEntries = (team: Team, scope: string | null, now: number): Entry[] =>
+/**
+ * Everyone at a branch, or (null) in the whole café: who works first, then who is still to come, then
+ * who left. Whoever is looking comes after the others, whom they may be able to change.
+ */
+export const toEntries = (team: Team, scope: string | null, now: number, self: string): Entry[] =>
   [
     ...team.members.map((member) => memberEntry(member, scope)),
     ...team.invites.map((invite) => inviteEntry(invite, now)),
-  ].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+  ].sort(
+    (a, b) =>
+      ORDER.indexOf(a.status) - ORDER.indexOf(b.status) ||
+      Number(a.id === self) - Number(b.id === self),
+  );
 
+/** Who is on the team, and who is invited to it. */
+export const TEAM_TABS = ["members", "invitations"] as const;
+export type TeamTab = (typeof TEAM_TABS)[number];
+export const tabOf = ({ invite }: Entry): TeamTab => (invite ? "invitations" : "members");
+/** The usual list is not worth a word in the address. */
+export const inAddress = (tab: TeamTab) => (tab === "members" ? undefined : tab);
+
+/** What each of the two can be narrowed to. */
+export const TAB_STATUSES: Record<TeamTab, readonly EntryStatus[]> = {
+  members: ["active", "inactive"],
+  invitations: ["invited", "expired"],
+};
 export type Filter = {
   text: string;
   role: StaffRole | null;
-  status: "active" | "inactive" | "invited" | null;
+  status: Record<TeamTab, EntryStatus | null>;
 };
-export const NO_FILTER: Filter = { text: "", role: null, status: null };
-
-const SAME_STATUS: Record<EntryStatus, Filter["status"]> = {
-  active: "active",
-  inactive: "inactive",
-  invited: "invited",
-  expired: "invited",
-  // They have a role, but nowhere to use it yet.
-  waiting: "inactive",
+export const NO_FILTER: Filter = {
+  text: "",
+  role: null,
+  status: { members: null, invitations: null },
 };
 
 export function matches(entry: Entry, { text, role, status }: Filter): boolean {
   const wanted = text.trim().toLowerCase();
+  const asked = status[tabOf(entry)];
+  // Without a branch they cannot work either.
+  const is = entry.status === "waiting" ? "inactive" : entry.status;
   return (
     `${entry.name}\n${entry.email}`.toLowerCase().includes(wanted) &&
     (role === null || entry.roles.includes(role)) &&
-    (status === null || SAME_STATUS[entry.status] === status)
+    (asked === null || asked === is)
   );
 }

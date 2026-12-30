@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { useI18n, type Key } from "@/lib/i18n";
+import { inTime } from "@/lib/load";
 import { rolesToGive, type InviteResult, type NewStaff, type StaffRole } from "@/lib/staff";
 import { useDesk } from "@/lib/staff-desk";
 import { inviteTeamMember } from "@/lib/staff.functions";
@@ -14,6 +15,7 @@ import { StaffDialog } from "./dialogs";
 import { Fields, LockedField, SelectField } from "./fields";
 import { INVITE_SAYS } from "./invite-says";
 import { field, fieldLabel, mainButton, plainButton } from "./styles";
+import { useSend } from "./use-send";
 
 type Missing = "name" | "email" | "role" | "branch";
 const ASKS: Record<Missing, Key> = {
@@ -26,7 +28,7 @@ const ASKS: Record<Missing, Key> = {
 /** Invites someone to the team. What was typed stays until they are invited or the window is closed. */
 export function InviteDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
-  const { me, branchId: scope, places, refresh } = useDesk();
+  const { me, branchId: scope, places, refresh, recheck } = useDesk();
   const roleLabel = useRoleLabel();
   const branchLabel = useBranchLabel();
   const invite = useServerFn(inviteTeamMember);
@@ -40,13 +42,17 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
 
   const sending = useMutation({
     mutationFn: ({ again, ...who }: NewStaff & { again: boolean }): Promise<InviteResult> =>
-      invite({ data: { ...who, again } }),
+      inTime(invite({ data: { ...who, again } })),
     onSuccess: async (result) => {
+      // What they may do themselves may have changed.
+      if (result === "forbidden") recheck();
       if (result !== "invited" && result !== "granted") return;
       toast.success(t(INVITE_SAYS[result]));
       onClose();
       await refresh();
     },
+    // Without an answer it may have worked all the same.
+    onError: () => void refresh(),
   });
   const refusal = sending.isError
     ? "failed"
@@ -60,11 +66,11 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
     (value: T) => {
       set(value);
       setMissing(null);
-      sending.reset();
+      if (!sending.isPending) sending.reset();
     };
 
+  const post = useSend(sending.mutateAsync);
   const send = (again: boolean) => {
-    if (sending.isPending) return;
     const who = { name: name.trim(), email: email.trim() };
     const what: Missing | null = !who.name
       ? "name"
@@ -82,7 +88,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
         ?.focus();
       return;
     }
-    sending.mutate({ ...who, role, branchId, again });
+    post({ ...who, role, branchId, again });
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();

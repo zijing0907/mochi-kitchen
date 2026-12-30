@@ -16,7 +16,7 @@ import {
   ttdi,
   worksAs,
 } from "./app";
-import { makeDelivery, makeOrder, makeRound, makeTable, startOver } from "./staff-data";
+import { ago, makeDelivery, makeOrder, makeRound, makeTable, startOver } from "./staff-data";
 
 /** This browser has no loudspeaker, so here is one that counts. */
 class Speaker {
@@ -108,6 +108,36 @@ it("sounds on every staff page, but not for what somebody has started on", async
   await comesIn(makeRound(table, { startedAt: Date.now() }));
   expect(heard()).toBe(0);
   await comesIn(makeRound(table));
+  expect(heard()).toBe(1);
+});
+
+it("sounds for a booked order when it is time to start on it, and not before", async () => {
+  holdTheClock();
+  await openAndTap("/staff/orders");
+  // The branch takes 15 minutes, so there is something to do for it in two.
+  await comesIn(makeOrder({ when: "scheduled", collectAt: ago(-17) }));
+  expect(button("New orders")).toBeVisible();
+  expect(heard()).toBe(0);
+  await pass(60_000);
+  expect(heard()).toBe(0);
+  await pass(90_000);
+  expect(button("1 new order")).toBeVisible();
+  expect(heard()).toBe(1);
+  await pass(60_000);
+  await ringBell();
+  expect(heard()).toBe(1);
+});
+
+it("stays quiet about a booked order that was due before the page was opened", async () => {
+  holdTheClock();
+  fake.staffOrders = [
+    makeOrder({ when: "scheduled", collectAt: ago(-5) }),
+    makeOrder({ when: "scheduled", collectAt: ago(-17) }),
+  ];
+  await openAndTap();
+  await pass(60_000);
+  expect(heard()).toBe(0);
+  await pass(90_000);
   expect(heard()).toBe(1);
 });
 

@@ -6,6 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { finishErasures } from "./erasure.server";
 import { STAFF_STATUSES } from "./order-types";
 import {
+  PAST_MAX,
   STAFF_ROLES,
   type CancelInviteResult,
   type CustomerBill,
@@ -13,15 +14,22 @@ import {
   type MoveResult,
   type OpenOrders,
   type OrderDetails,
+  type PastOrders,
   type SaveStaffResult,
   type StaffAccess,
-  type StaffOrder,
   type StaffTable,
   type Team,
 } from "./staff";
 import { staffAccess, staffMe } from "./staff-access.server";
-import { readBillOf, readOpenOrders, readOrder, readTables } from "./staff-live.server";
-import { moveOrder, readStaffOrders } from "./staff-orders.server";
+import {
+  readBillOf,
+  readOpenOrders,
+  readOrder,
+  readPastOrders,
+  readTables,
+} from "./staff-live.server";
+import { moveOrder } from "./staff-orders.server";
+import { SHOWN_MODES } from "./staff-watch";
 import { cancelInvite, inviteStaff, readTeam, saveStaff } from "./team.server";
 
 const uuid = z.string().uuid();
@@ -47,12 +55,25 @@ export const getOpenOrders = createServerFn({ method: "GET" })
     return orders;
   });
 
-/** A branch's newest orders, finished ones too. Null for whoever may not see them. */
-export const getStaffOrders = createServerFn({ method: "GET" })
+/** What a branch has nothing left to do for: over, or with a rider. Null for whoever does not work at the desk there. */
+export const getPastOrders = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => branch.parse(d))
-  .handler(async ({ data, context }): Promise<StaffOrder[] | null> =>
-    readStaffOrders(context.userId, await staffMe(context.supabase), data.branchId),
+  .inputValidator((d) =>
+    branch
+      .extend({
+        show: z.enum(SHOWN_MODES).nullable(),
+        number: z
+          .string()
+          .regex(/^[A-Z0-9-]*$/)
+          .max(40)
+          .nullable(),
+        oldestFirst: z.boolean(),
+        limit: z.number().int().min(1).max(PAST_MAX),
+      })
+      .parse(d),
+  )
+  .handler(({ data: { branchId, ...wanted }, context }): Promise<PastOrders | null> =>
+    readPastOrders(context.userId, branchId, wanted),
   );
 
 /** One of a branch's orders. Null when it is not there, or not for this person. */

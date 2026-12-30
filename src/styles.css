@@ -24,6 +24,12 @@
 @custom-variant roomy (@container side (min-width: 11rem));
 /* A screen that shows a whole staff page at once, with lists that scroll inside it. */
 @custom-variant fits (@media (min-width: 48rem) and (min-height: 46rem));
+/* The same for a page whose parts each scroll by themselves, which works on a lower screen too. */
+@custom-variant panels (@media (min-width: 48rem) and (min-height: 30rem));
+/* A tablet standing up: too narrow for two such parts side by side, but high enough for one above the other. */
+@custom-variant upright (@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 55rem));
+/* A small tablet lying down, or a small phone: cards leave out some air. */
+@custom-variant short (@media (max-height: 50rem));
 
 /*
  * Design system definition.

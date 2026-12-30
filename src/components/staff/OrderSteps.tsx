@@ -5,6 +5,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +26,8 @@ import { Ask } from "./dialogs";
 
 /** How long a button says that it worked. The next step has to wait for that, so a second tap never takes it. */
 const DONE_MS = 1_500;
+/** A tap this soon after something changed under the finger was meant for what was there before. */
+export const SETTLE_MS = 400;
 
 /** What is happening to an order: its next step is being saved, or was saved a moment ago. */
 type Doing = { step: StaffStep; saved: boolean };
@@ -159,7 +162,7 @@ function AskFirst({
       title={tn(collected ? "askCollected" : "askEarly", orderName(order))}
       stay={t("notYet")}
       onStay={onStay}
-      actions={[{ label: t(collected ? "confirmCollection" : "startNow"), run: onGo }]}
+      actions={[{ label: t(collected ? "confirmCollection" : "startPreparing"), run: onGo }]}
     >
       {collected ? (
         <>
@@ -178,12 +181,29 @@ function AskFirst({
   );
 }
 
-const LABELS: Record<StaffStep, { row: Key; details: Key; saved: Key }> = {
-  preparing: { row: "stepStart", details: "startPreparing", saved: "stepStarted" },
-  ready: { row: "markReady", details: "markReady", saved: "readyState" },
-  done: { row: "stepCollected", details: "confirmCollection", saved: "stepCollected" },
+/** In a narrow list, on an order's card, or in its details. */
+type Place = "row" | "card" | "details";
+const LABELS: Record<StaffStep, Record<Place | "saved", Key>> = {
+  preparing: {
+    row: "startPreparing",
+    card: "startPreparing",
+    details: "startPreparing",
+    saved: "stepStarted",
+  },
+  ready: { row: "markReady", card: "markReady", details: "markReady", saved: "readyState" },
+  done: {
+    row: "stepCollected",
+    card: "markCollected",
+    details: "confirmCollection",
+    saved: "stepCollected",
+  },
 };
-const SERVE = { row: "served", details: "markServed", saved: "served" } as const;
+const SERVE = {
+  row: "served",
+  card: "markServed",
+  details: "markServed",
+  saved: "served",
+} as const;
 
 /** What staff do next with an order: nothing at all when that is not up to them. */
 export function StepButton({
@@ -193,8 +213,7 @@ export function StepButton({
   className,
 }: {
   watched: Watched;
-  /** In a list, or in the order's own details, where there is room to say all of it. */
-  place?: "row" | "details";
+  place?: Place;
   /** Lets a tap through or not: false right after a list has moved under the finger. */
   guard?: (byHand: boolean) => boolean;
   className?: string;
@@ -205,6 +224,11 @@ export function StepButton({
   const { order, pace } = watched;
   const now = doing.get(order.id);
   const step = now?.step ?? nextStep(order, can);
+  // Somebody else may take the order further just as the finger comes down.
+  const says = useRef({ step, since: -SETTLE_MS });
+  useEffect(() => {
+    if (says.current.step !== step) says.current = { step, since: performance.now() };
+  }, [step]);
   if (!step) return null;
   const label = step === "done" && order.mode === "dinein" ? SERVE : LABELS[step];
   const inDetails = place === "details";
@@ -218,11 +242,18 @@ export function StepButton({
       aria-disabled={now !== undefined}
       aria-busy={now?.saved === false}
       onClick={(event) => {
-        if (!now && (guard?.(event.detail > 0) ?? true)) take(watched, step);
+        const byHand = event.detail > 0;
+        const early = byHand && performance.now() - says.current.since < SETTLE_MS;
+        if (!now && !early && (guard?.(byHand) ?? true)) take(watched, step);
       }}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-[0.6rem] border border-primary font-bold whitespace-nowrap outline-hidden transition-[filter,background-color] select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-default",
-        inDetails ? "h-14 rounded-xl px-5 text-[1.15rem]" : "h-11 px-2 text-[0.95rem]",
+        "inline-flex shrink-0 items-center justify-center gap-2 rounded-[0.6rem] border border-primary font-bold outline-hidden transition-[filter,background-color] select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-default",
+        inDetails
+          ? "h-14 rounded-xl px-5 text-[1.15rem] whitespace-nowrap"
+          : "h-11 px-1.5 text-[0.95rem] leading-tight",
+        // A finger that just misses it must not open the order's details instead.
+        place === "card" &&
+          "relative z-10 h-11.5 before:absolute before:-inset-2 before:content-['']",
         main
           ? "bg-primary text-primary-foreground hover:brightness-95 active:brightness-90"
           : "bg-card text-secondary-foreground hover:bg-secondary/40 active:bg-secondary",
@@ -235,7 +266,7 @@ export function StepButton({
       )}
       {now?.saved && <Check aria-hidden="true" className="size-5" strokeWidth={2.5} />}
       {!now && inDetails && <Icon aria-hidden="true" className="size-6" />}
-      {t(now?.saved ? label.saved : inDetails ? label.details : label.row)}
+      {t(label[now?.saved ? "saved" : place])}
     </button>
   );
 }

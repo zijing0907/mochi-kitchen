@@ -4,8 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { defaultChoices, lineKey } from "@/lib/cart";
 import { allDishes } from "@/lib/menu";
 import {
+  BRANCH_ROLES,
+  PAST_MAX,
   PERMISSIONS,
   ROLE_PERMISSIONS,
+  roleMay,
   STAFF_ROLES,
   type NewStaff,
   type StaffRole,
@@ -38,8 +41,20 @@ const at = (code: string) => branch[code]!;
 
 /** What the app's server does when one of these people opens a staff page or taps something there. */
 const meOf = async (p: Person) => (await import("@/lib/staff-access.server")).staffMe(p.client);
-const ordersFor = async (p: Person, branchId: string | null) =>
-  (await import("@/lib/staff-orders.server")).readStaffOrders(p.id, await meOf(p), branchId);
+/** All they get to see of a branch's orders: what there is to do, and at the desk also what is over. */
+const ordersFor = async (p: Person, branchId: string | null) => {
+  const { readOpenOrders, readPastOrders } = await import("@/lib/staff-live.server");
+  const [open, past] = await Promise.all([
+    readOpenOrders(p.id, branchId),
+    readPastOrders(p.id, branchId, {
+      show: null,
+      number: null,
+      oldestFirst: false,
+      limit: PAST_MAX,
+    }),
+  ]);
+  return open && [...open.orders, ...(past?.orders ?? [])];
+};
 const sees = async (p: Person, branchId: string | null) =>
   (await ordersFor(p, branchId))?.map((o) => o.id);
 const move = async (p: Person, id: string, status: string) =>
@@ -327,6 +342,20 @@ describe.skipIf(!enabled)("staff, branches and roles", () => {
       expect(await move(cashier, id, "preparing")).toBe("changed");
       expect(await statusOf(id)).toBe("done");
       expect(await move(admin, crypto.randomUUID(), "ready")).toBe("not_found");
+    });
+
+    it("are started by exactly those of whom the team page says so", async () => {
+      const atBranch = BRANCH_ROLES.map(
+        async (role) => [role, await atWork(role, at(bangsar))] as const,
+      );
+      for (const [role, person] of [
+        ...(await Promise.all(atBranch)),
+        ["admin", admin] as const,
+        [null, buyer] as const,
+      ]) {
+        const says = roleMay(role, "kitchen") ? "moved" : "forbidden";
+        expect(await move(person, await order(), "preparing"), `${role}`).toBe(says);
+      }
     });
 
     it("cannot be read past the server: a browser only gets the person's own", async () => {

@@ -133,40 +133,45 @@ export function watch(
 
 export const needsSomebody = ({ pace }: Watched): boolean => pace.tone !== "calm";
 
-export const ORDER_STATES = ["new", "preparing", "ready"] as const;
+export const ORDER_STATES = ["new", "preparing", "ready", "scheduled"] as const;
 export type OrderState = (typeof ORDER_STATES)[number];
-/** Every open order is in exactly one of these, so none is counted twice. "new" is what the bell counts. */
-export const stateOf = ({ isNew, status }: Pick<OpenOrder, "isNew" | "status">): OrderState =>
-  isNew ? "new" : status === "ready" ? "ready" : "preparing";
+/**
+ * Every open order is in exactly one of these, so none is counted twice, on any page or device. "new" is
+ * what the bell counts: a booked order is "scheduled" first, and joins them when it is time to start on it.
+ */
+export const stateOf = ({ order: { isNew, status }, pace: { stage } }: Watched): OrderState =>
+  stage === "later" ? "scheduled" : isNew ? "new" : status === "ready" ? "ready" : "preparing";
 
 export const SHOWN_MODES = ["dinein", "pickup", "delivery"] as const;
 export type ShownMode = (typeof SHOWN_MODES)[number];
-/** Which orders a page shows; it stands in the address. */
+/** Which orders a page shows; it stands in the address. Without a state, all there is something to do for now. */
 export type Shown = { show?: ShownMode | undefined; state?: OrderState | undefined };
 /** Always names both: the router keeps whatever is left out here just as it stands in the address. */
 export const readShown = ({ show, state }: Record<string, unknown>): Shown => ({
   show: SHOWN_MODES.find((known) => known === show),
   state: ORDER_STATES.find((known) => known === state),
 });
-export const isShown = (order: OpenOrder, { show, state }: Shown): boolean =>
-  (!show || order.mode === show) && (!state || stateOf(order) === state);
+export function isShown(watched: Watched, { show, state }: Shown): boolean {
+  const own = stateOf(watched);
+  return (!show || watched.order.mode === show) && (state ? own === state : own !== "scheduled");
+}
 
 export type Summary = {
+  /** `later` are the booked ones that nobody has to start on yet; they are not in the count. */
   new: { count: number; oldest: number | null; late: boolean; later: number };
   preparing: { count: number; overdue: number };
   ready: { count: number; pickup: number; dinein: number };
 };
 export function summarise(watched: readonly Watched[]): Summary {
-  const of = (state: OrderState) => watched.filter(({ order }) => stateOf(order) === state);
+  const of = (state: OrderState) => watched.filter((one) => stateOf(one) === state);
   const [fresh, preparing, ready] = [of("new"), of("preparing"), of("ready")];
-  const waiting = fresh.filter(({ pace }) => pace.stage !== "later");
   const collected = (mode: ShownMode) => ready.filter(({ order }) => order.mode === mode).length;
   return {
     new: {
       count: fresh.length,
-      oldest: waiting.length > 0 ? Math.max(...waiting.map(({ pace }) => pace.minutes)) : null,
-      late: waiting.some(({ pace }) => pace.tone === "urgent"),
-      later: fresh.length - waiting.length,
+      oldest: fresh.length > 0 ? Math.max(...fresh.map(({ pace }) => pace.minutes)) : null,
+      late: fresh.some(({ pace }) => pace.tone === "urgent"),
+      later: of("scheduled").length,
     },
     preparing: {
       count: preparing.length,

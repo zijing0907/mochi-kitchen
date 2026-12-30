@@ -12,7 +12,10 @@ import {
 
 import { canChime, chime, chimeOnce, isAwake, wakeChime } from "@/lib/chime";
 import { useI18n } from "@/lib/i18n";
-import { useDesk, useOpenOrders } from "@/lib/staff-desk";
+import { useDesk } from "@/lib/staff-desk";
+import { stateOf } from "@/lib/staff-watch";
+import { useWatch } from "@/lib/use-watch";
+import { cn } from "@/lib/utils";
 
 import { plainButton } from "./styles";
 
@@ -22,10 +25,11 @@ const SOUND_KEY = "mochi-staff-sound";
 type Sound = { state: "on" | "off" | "asleep" | "unsupported"; toggle: () => void };
 const SoundContext = createContext<Sound | null>(null);
 
-/** Sounds when an order comes in, whichever staff page is open. */
+/** Sounds when there is a new order to start on, whichever staff page is open. */
 export function OrderSound({ children }: { children: ReactNode }) {
   const { branchId, role } = useDesk();
-  const { data, dataUpdatedAt } = useOpenOrders();
+  const { query, watched } = useWatch();
+  const { dataUpdatedAt } = query;
   const [supported] = useState(canChime);
   // This device remembers whether it should be quiet.
   const [wanted, setWanted] = useState(true);
@@ -46,13 +50,15 @@ export function OrderSound({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (seen.current?.place !== place) seen.current = { place, since: Date.now(), ids: null };
     const { since, ids } = seen.current;
-    if (!data || dataUpdatedAt < since) return;
-    seen.current.ids = new Set([...(ids ?? []), ...data.orders.map(({ id }) => id)]);
+    if (!watched || dataUpdatedAt < since) return;
+    // As for the bell, a booked order is only there once it is time to start on it.
+    const there = watched.filter((one) => stateOf(one) !== "scheduled").map(({ order }) => order);
+    seen.current.ids = new Set([...(ids ?? []), ...there.map(({ id }) => id)]);
     // What was there already is no news.
     if (!ids || !wanted || !awake) return;
-    const news = data.orders.filter(({ id, isNew }) => isNew && !ids.has(id));
+    const news = there.filter(({ id, isNew }) => isNew && !ids.has(id));
     if (news.length > 0) void chimeOnce(news.map(({ id }) => id));
-  }, [data, dataUpdatedAt, place, wanted, awake]);
+  }, [watched, dataUpdatedAt, place, wanted, awake]);
 
   const state: Sound["state"] = !supported
     ? "unsupported"
@@ -75,17 +81,24 @@ export function OrderSound({ children }: { children: ReactNode }) {
   return <SoundContext.Provider value={sound}>{children}</SoundContext.Provider>;
 }
 
-/** Turns the sound for new orders on and off. Where there is none, there is no button either. */
-export function SoundButton() {
+/** Turns the sound for new orders on and off. Where there is none, there is no button either. `small` shows only its icon. */
+export function SoundButton({ small = false, className }: { small?: boolean; className?: string }) {
   const { t } = useI18n();
   const sound = useContext(SoundContext);
   if (!sound || sound.state === "unsupported") return null;
   const { state, toggle } = sound;
   const Icon = state === "on" ? Volume2 : VolumeX;
+  const says = t(state === "on" ? "soundOn" : state === "off" ? "soundOff" : "soundTap");
   return (
-    <button type="button" aria-pressed={state === "on"} onClick={toggle} className={plainButton}>
-      <Icon aria-hidden="true" className="size-5" />
-      {t(state === "on" ? "soundOn" : state === "off" ? "soundOff" : "soundTap")}
+    <button
+      type="button"
+      aria-pressed={state === "on"}
+      onClick={toggle}
+      className={cn(plainButton, small && "size-11.5 px-0", className)}
+      {...(small && { "aria-label": says, title: says })}
+    >
+      <Icon aria-hidden="true" className={small ? "size-5.5" : "size-5"} />
+      {!small && says}
     </button>
   );
 }

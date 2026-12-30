@@ -20,8 +20,15 @@ import {
   type RingReason,
 } from "./live-orders";
 import { inTime } from "./load";
-import { roleAt, roleCan, type Permission, type StaffMe, type StaffRole } from "./staff";
-import { getCustomerBill, getOpenOrders, getStaffOrder, getStaffOrders } from "./staff.functions";
+import {
+  roleAt,
+  roleCan,
+  type Permission,
+  type StaffMe,
+  type StaffRole,
+  type Wanted,
+} from "./staff";
+import { getCustomerBill, getOpenOrders, getPastOrders, getStaffOrder } from "./staff.functions";
 import { useStore } from "./store";
 
 /** Who works on this device now, and at which branch. Every staff page starts from it. */
@@ -137,18 +144,26 @@ export function DeskProvider({
   return <DeskContext.Provider value={desk}>{children}</DeskContext.Provider>;
 }
 
-/** Loads something about the chosen branch. The answer is null once this person may not have it any more. */
+/**
+ * Loads something about the chosen branch. The answer is null once this person may not have it any more.
+ * With `keep`, the last answer stands in when something else is asked, until that is there. One from
+ * another branch or role never does.
+ */
 export function useBranchData<T>(
   what: string,
   allowed: boolean,
   load: (branchId: string | null) => Promise<T | null>,
+  keep = false,
 ): UseQueryResult<T | null> {
   const { user, branchId, role, live, recheck } = useDesk();
+  const place = [...deskKey(user.id), branchId, role];
   const query = useQuery({
-    queryKey: [...deskKey(user.id), branchId, role, what],
+    queryKey: [...place, what],
     queryFn: () => inTime(load(branchId)),
     enabled: allowed,
     refetchInterval: live ? false : FALLBACK_POLL_MS,
+    placeholderData: (last, before) =>
+      keep && before?.queryKey.slice(0, -1).join() === place.join() ? last : undefined,
   });
   const refused = query.data === null;
   useEffect(() => {
@@ -184,11 +199,14 @@ export function useCustomerBill(orderId: string) {
   );
 }
 
-/** The branch's newest orders, finished ones too. */
-export function useStaffOrders() {
+/** What the branch has nothing left to do for. What was found before stays until the next is there. */
+export function usePastOrders(wanted: Wanted) {
   const { can } = useDesk();
-  const load = useServerFn(getStaffOrders);
-  return useBranchData("orders", can("orders", "kitchen"), (branchId) =>
-    load({ data: { branchId } }),
+  const load = useServerFn(getPastOrders);
+  return useBranchData(
+    `history ${JSON.stringify(wanted)}`,
+    can("orders"),
+    (branchId) => load({ data: { branchId, ...wanted } }),
+    true,
   );
 }
