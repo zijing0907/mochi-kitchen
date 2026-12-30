@@ -177,7 +177,7 @@ describe.skipIf(!enabled)("customer support database rules", () => {
     branchId = branch.data.id;
     tableId = table.data.id;
     staffId = (await member()).userId!;
-    const role = await db().from("user_roles").insert({ user_id: staffId, role: "staff" });
+    const role = await db().from("user_roles").insert({ user_id: staffId, role: "admin" });
     if (role.error) throw role.error;
   });
 
@@ -201,6 +201,7 @@ describe.skipIf(!enabled)("customer support database rules", () => {
     }
     if (members.length) {
       await db().from("user_roles").delete().in("user_id", members);
+      await db().from("staff_members").delete().in("user_id", members);
       for (const table of ["points_ledger", "membership_history", "coupons"] as const) {
         await db().from(table).delete().in("user_id", members);
       }

@@ -41,7 +41,7 @@ export function LoadNote({
         <button
           type="button"
           onClick={load.retry}
-          className="mt-4 rounded-full bg-primary px-6 py-2 text-sm font-bold text-primary-foreground"
+          className="mt-4 rounded-full bg-primary px-6 py-2 text-sm font-bold text-primary-foreground in-[.staff]:min-h-11"
         >
           {t("tryAgain")}
         </button>
@@ -61,7 +61,11 @@ export function StaleNote({ load, className }: { load: Load; className?: string 
       className={cn("rounded-xl bg-secondary p-3 text-xs leading-5 text-ink", className)}
     >
       {t("loadStale")}{" "}
-      <button type="button" onClick={load.retry} className="font-bold text-primary">
+      <button
+        type="button"
+        onClick={load.retry}
+        className="font-bold text-primary in-[.staff]:min-h-11 in-[.staff]:px-2"
+      >
         {t("tryAgain")}
       </button>
     </p>

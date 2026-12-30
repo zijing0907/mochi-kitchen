@@ -36,7 +36,7 @@ const row =
 function MePage() {
   const { t, lang, setLang } = useI18n();
   const { user } = useAuth();
-  const { membership, points, coupons, displayName, roles, loads } = useStore();
+  const { membership, points, coupons, displayName, isStaff, loads } = useStore();
   const { data: rules } = useMembershipRules();
   const {counts} = useNotifications();
   // The same count the Help Centre shows: enquiries with a reply not opened yet.
@@ -174,7 +174,7 @@ function MePage() {
               <ChevronRight className="h-4 w-4" />
             </Link>
           </section>
-          {roles.length > 0 && (
+          {isStaff && (
             <Link to="/staff" className="block rounded-xl bg-card p-4 text-sm font-bold">
               {t("staffDesk")}
             </Link>

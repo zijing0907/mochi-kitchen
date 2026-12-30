@@ -244,24 +244,38 @@ export type Database = {
       cafe_tables: {
         Row: {
           active: boolean
+          branch_id: string | null
           code: string
           created_at: string
           id: string
+          table_no: string
         }
         ComputedFields: never
         Insert: {
           active?: boolean
+          branch_id?: string | null
           code: string
           created_at?: string
           id?: string
+          table_no: string
         }
         Update: {
           active?: boolean
+          branch_id?: string | null
           code?: string
           created_at?: string
           id?: string
+          table_no?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "cafe_tables_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       coupons: {
         Row: {
@@ -848,6 +862,7 @@ export type Database = {
           reviewed_at: string | null
           rider_name: string | null
           rider_plate: string | null
+          started_at: string | null
           status: string
           status_changed_at: string
           subtotal: number
@@ -909,6 +924,7 @@ export type Database = {
           reviewed_at?: string | null
           rider_name?: string | null
           rider_plate?: string | null
+          started_at?: string | null
           status?: string
           status_changed_at?: string
           subtotal: number
@@ -969,6 +985,7 @@ export type Database = {
           reviewed_at?: string | null
           rider_name?: string | null
           rider_plate?: string | null
+          started_at?: string | null
           status?: string
           status_changed_at?: string
           subtotal?: number
@@ -1251,26 +1268,162 @@ export type Database = {
       }
       role_invites: {
         Row: {
+          branch_id: string | null
+          branch_role: string | null
           created_at: string
           email: string
           expires_at: string
+          id: string
           invited_by: string | null
+          name: string | null
           role: Database["public"]["Enums"]["app_role"]
         }
         ComputedFields: never
         Insert: {
+          branch_id?: string | null
+          branch_role?: string | null
           created_at?: string
           email: string
           expires_at?: string
+          id?: string
           invited_by?: string | null
+          name?: string | null
           role: Database["public"]["Enums"]["app_role"]
         }
         Update: {
+          branch_id?: string | null
+          branch_role?: string | null
           created_at?: string
           email?: string
           expires_at?: string
+          id?: string
           invited_by?: string | null
+          name?: string | null
           role?: Database["public"]["Enums"]["app_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_invites_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_assignments: {
+        Row: {
+          active: boolean
+          branch_id: string
+          created_at: string
+          granted_by: string | null
+          role: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          branch_id: string
+          created_at?: string
+          granted_by?: string | null
+          role: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          branch_id?: string
+          created_at?: string
+          granted_by?: string | null
+          role?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_assignments_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_assignments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      staff_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          at: string
+          branch_id: string | null
+          email: string | null
+          id: number
+          new_values: Json | null
+          old_values: Json | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          at?: string
+          branch_id?: string | null
+          email?: string | null
+          id?: never
+          new_values?: Json | null
+          old_values?: Json | null
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          at?: string
+          branch_id?: string | null
+          email?: string | null
+          id?: never
+          new_values?: Json | null
+          old_values?: Json | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_audit_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_members: {
+        Row: {
+          created_at: string
+          name: string
+          updated_at: string
+          user_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          name: string
+          updated_at?: string
+          user_id: string
+          version?: number
+        }
+        Update: {
+          created_at?: string
+          name?: string
+          updated_at?: string
+          user_id?: string
+          version?: number
         }
         Relationships: []
       }
@@ -1670,6 +1823,10 @@ export type Database = {
         }
         Returns: number
       }
+      branch_of: {
+        Args: { p_branch_id: string; p_dining_session_id: string }
+        Returns: string
+      }
       branch_open_for_asap: {
         Args: {
           p_branch: Omit<
@@ -1697,12 +1854,8 @@ export type Database = {
         }
         Returns: string
       }
-      cancel_role_invite: {
-        Args: {
-          p_actor: string
-          p_email: string
-          p_role: Database["public"]["Enums"]["app_role"]
-        }
+      cancel_staff_invite: {
+        Args: { p_actor: string; p_invite_id: string }
         Returns: string
       }
       claim_role_invites: { Args: { p_user_id: string }; Returns: number }
@@ -1726,6 +1879,10 @@ export type Database = {
       distance_km: {
         Args: { p_lat1: number; p_lat2: number; p_lng1: number; p_lng2: number }
         Returns: number
+      }
+      drop_invites_of: {
+        Args: { p_branch_id: string; p_inviter: string }
+        Returns: undefined
       }
       ensure_member: {
         Args: {
@@ -1778,8 +1935,11 @@ export type Database = {
       invite_staff: {
         Args: {
           p_actor: string
+          p_again?: boolean
+          p_branch_id?: string
           p_email: string
-          p_role: Database["public"]["Enums"]["app_role"]
+          p_name: string
+          p_role: string
         }
         Returns: string
       }
@@ -1794,19 +1954,19 @@ export type Database = {
         Returns: string
       }
       issue_member_rewards: { Args: { p_user_id: string }; Returns: undefined }
+      join_team: {
+        Args: { p_name?: string; p_user_id: string }
+        Returns: undefined
+      }
       link_guest_bill: {
         Args: { p_guest_token: string; p_session_id: string; p_user_id: string }
         Returns: string
       }
-      list_role_invites: { Args: { p_actor: string }; Returns: Json }
-      list_staff: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          email: string
-          role: Database["public"]["Enums"]["app_role"]
-          user_id: string
-        }[]
+      may_give_role: {
+        Args: { p_actor: string; p_branch_id: string; p_role: string }
+        Returns: boolean
       }
+      may_hear_staff: { Args: { p_topic: string }; Returns: boolean }
       member_points_history: {
         Args: {
           p_filter: string
@@ -1835,8 +1995,21 @@ export type Database = {
         Returns: string
       }
       membership_snapshot: { Args: { p_user_id: string }; Returns: Json }
+      my_staff_access: { Args: Record<PropertyKey, never>; Returns: Json }
       new_member_code: { Args: Record<PropertyKey, never>; Returns: string }
       next_order_no: { Args: { p_at?: string }; Returns: string }
+      note_staff_change: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_branch_id: string
+          p_email: string
+          p_new: Json
+          p_old: Json
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       notification_feed: {
         Args: {
           p_before?: string
@@ -1966,6 +2139,7 @@ export type Database = {
           reviewed_at: string | null
           rider_name: string | null
           rider_plate: string | null
+          started_at: string | null
           status: string
           status_changed_at: string
           subtotal: number
@@ -2045,6 +2219,7 @@ export type Database = {
           reviewed_at: string | null
           rider_name: string | null
           rider_plate: string | null
+          started_at: string | null
           status: string
           status_changed_at: string
           subtotal: number
@@ -2127,6 +2302,7 @@ export type Database = {
           reviewed_at: string | null
           rider_name: string | null
           rider_plate: string | null
+          started_at: string | null
           status: string
           status_changed_at: string
           subtotal: number
@@ -2141,6 +2317,16 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      place_staff: {
+        Args: {
+          p_branch_id: string
+          p_by: string
+          p_name: string
+          p_role: string
+          p_user_id: string
+        }
+        Returns: undefined
       }
       proven_email: { Args: { p_user_id: string }; Returns: string }
       read_notifications: {
@@ -2160,14 +2346,6 @@ export type Database = {
       release_welcome_code: {
         Args: { p_welcome_code: string }
         Returns: undefined
-      }
-      remove_staff_role: {
-        Args: {
-          p_actor: string
-          p_role: Database["public"]["Enums"]["app_role"]
-          p_user_id: string
-        }
-        Returns: string
       }
       review_dining_session: {
         Args: {
@@ -2210,6 +2388,103 @@ export type Database = {
           p_user_id: string
         }
         Returns: string
+      }
+      set_staff_access: {
+        Args: {
+          p_active: boolean
+          p_actor: string
+          p_branch_id?: string
+          p_role: string
+          p_user_id: string
+          p_version: number
+        }
+        Returns: string
+      }
+      staff_can: {
+        Args: { p_branch_id?: string; p_permission: string; p_user_id: string }
+        Returns: boolean
+      }
+      staff_move_order: {
+        Args: { p_actor: string; p_order_id: string; p_status: string }
+        Returns: string
+      }
+      staff_orders: {
+        Args: { p_actor: string; p_branch_id?: string; p_limit?: number }
+        Returns: {
+          branch_id: string | null
+          branch_snapshot: Json | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          collect_at: string | null
+          completed_at: string | null
+          coupon_id: string | null
+          created_at: string
+          customer_name: string | null
+          customer_phone: string | null
+          delivery_address: Json | null
+          delivery_fee: number
+          delivery_km: number | null
+          delivery_lat: number | null
+          delivery_lng: number | null
+          delivery_pref: string | null
+          delivery_simulated: boolean
+          dining_session_id: string | null
+          discount: number
+          eta_from: string | null
+          eta_max_minutes: number | null
+          eta_min_minutes: number | null
+          eta_to: string | null
+          fee_discount: number
+          guest_token: string | null
+          id: string
+          lines: NonNullable<Json>
+          mode: string
+          order_no: string
+          paid_at: string | null
+          payment_expires_at: string | null
+          payment_method: string | null
+          payment_status: string
+          pickup_date: string | null
+          pickup_no: string | null
+          pickup_when: string
+          points_earned: number
+          points_multiplier: number
+          points_status: string
+          prep_minutes: number | null
+          qualified_at: string | null
+          rating_delivery: number | null
+          rating_order: number | null
+          ready_at: string | null
+          refunded_at: string | null
+          remarks: string | null
+          request_id: string | null
+          review_comment: string | null
+          reviewed_at: string | null
+          rider_name: string | null
+          rider_plate: string | null
+          started_at: string | null
+          status: string
+          status_changed_at: string
+          subtotal: number
+          table_no: string | null
+          total: number
+          travel_minutes: number | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      staff_role_can: {
+        Args: { p_permission: string; p_role: string }
+        Returns: boolean
+      }
+      staff_team: {
+        Args: { p_actor: string; p_branch_id?: string }
+        Returns: Json
       }
       support_add_message: {
         Args: {

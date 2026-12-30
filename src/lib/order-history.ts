@@ -24,7 +24,6 @@ export type HistoryFilter = {
 /** One customer's own visit at a table: their rounds only, never the whole table's. */
 export type Visit = {
   id: string;
-  tableNo: string;
   paid: boolean;
   paidAt: number | null;
   startedAt: number;

@@ -87,7 +87,7 @@ function BillPage() {
 
       <section className="mx-4 rounded-xl bg-blush-soft px-4 py-3 text-ink">
         <p className="font-hand text-xl tracking-wide" data-testid="bill-place">
-          {orderPlace("dinein", dining.table)}
+          {orderPlace("dinein", dining.tableNo)}
         </p>
         <p className="mt-1 text-xs leading-5">{t("billPersonalNote")}</p>
       </section>
@@ -138,7 +138,7 @@ function BillPage() {
       <BottomSheet
         open={leaving}
         onClose={() => setLeaving(false)}
-        title={tn("leaveTableTitle", dining.table)}
+        title={tn("leaveTableTitle", dining.tableNo)}
       >
         <div className="px-4 pb-6 text-sm leading-6">
           <p>{t("leaveTableBody")}</p>

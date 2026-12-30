@@ -8,20 +8,39 @@ import {
   EMAIL,
   fake,
   holdTheClock,
+  klcc,
   makeAccount,
   MEMBER,
   open,
   OTHER_MEMBER,
   pass,
+  ringBell,
   sessionBecomes,
   settle,
   signedInAs,
+  staffAt,
   tap,
+  ttdi,
+  worksAs,
 } from "./app";
 
+// Each environment sets the café's own email domain; this one starts with the demo's.
+const { cafe } = vi.hoisted(() => ({ cafe: { domain: "" } }));
+vi.mock("@/lib/staff-email", async (original) => {
+  const own = await original<typeof import("@/lib/staff-email")>();
+  return {
+    ...own,
+    get STAFF_DOMAIN() {
+      return cafe.domain;
+    },
+    withoutDomain: (typed: string) => own.withoutDomain(typed, cafe.domain),
+    staffEmail: (typed: string) => own.staffEmail(typed, cafe.domain),
+  };
+});
+
 const LOGIN = "/staff/login";
-const mei = makeAccount({ roles: ["staff"] });
-const board = { allowed: true, isAdmin: false, orders: [], team: [], invites: [] };
+const DESK = "/staff";
+const cashier = staffAt([klcc, "cashier"]);
 
 const username = () => screen.getByLabelText<HTMLInputElement>("Work email");
 const password = () => screen.getByLabelText<HTMLInputElement>("Password");
@@ -37,17 +56,22 @@ const signIn = async (name?: string) => {
   await settle();
 };
 /** The sign-in service lets this account in, as it does for every right password. */
-const accepts = (userId: string, account = mei) =>
+const accepts = (userId: string, account = makeAccount()) =>
   fake.signIn.mockImplementation(async () => {
     signedInAs(userId, account);
     for (const listener of fake.listeners) listener("SIGNED_IN", fake.session);
     return { error: null };
   });
 const refuses = (error: object) => fake.signIn.mockResolvedValue({ error });
-const atTheDesk = () => screen.findByRole("heading", { name: "Staff desk" });
+const atTheDesk = () => screen.findByRole("heading", { name: "Overview" });
+const accountMenu = async () => {
+  fireEvent.keyDown(screen.getByTestId("staff-account"), { key: "Enter" });
+  return within(await screen.findByRole("menu"));
+};
 
 beforeEach(() => {
-  fake.board = board;
+  cafe.domain = "mochi.com";
+  fake.staff.set(MEMBER, cashier);
   accepts(MEMBER);
 });
 
@@ -74,7 +98,7 @@ describe("the staff sign-in page", () => {
       password: "honey-toast",
     });
     await atTheDesk();
-    expect(page.url()).toBe("/staff");
+    expect(page.url()).toBe(DESK);
   });
 
   it("does not repeat the café's address when all of it is typed", async () => {
@@ -262,10 +286,10 @@ describe("signing in as staff", () => {
 
 describe("someone who is signed in already", () => {
   it("goes straight to the staff desk, if they are staff", async () => {
-    signedInAs(MEMBER, mei);
+    worksAs(cashier);
     const page = await open(LOGIN);
     await atTheDesk();
-    expect(page.url()).toBe("/staff");
+    expect(page.url()).toBe(DESK);
     expect(fake.signIn).not.toHaveBeenCalled();
   });
 
@@ -290,17 +314,16 @@ describe("the staff pages", () => {
 
   it("stay closed to a customer, who is not signed out for looking", async () => {
     signedInAs(OTHER_MEMBER, makeAccount());
-    // Even if the desk itself were to answer.
     const page = await open("/staff");
     expect(await problem()).toHaveTextContent("This account isn't on the café's staff list.");
     expect(page.url()).toBe(`${LOGIN}?reason=denied`);
-    expect(screen.queryByRole("heading", { name: "Staff desk" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
     expect(fake.session).not.toBeNull();
     expect(screen.getByRole("link", { name: "Back to the café" })).toHaveAttribute("href", "/");
   });
 
   it("close when the session was ended somewhere else", async () => {
-    signedInAs(MEMBER, mei);
+    worksAs(cashier);
     fake.access = { access: "ended" };
     const page = await open("/staff");
     expect(await problem()).toHaveTextContent("Your session has ended. Please sign in again.");
@@ -309,52 +332,72 @@ describe("the staff pages", () => {
   });
 
   it("close when the session ends while one is open", async () => {
-    signedInAs(MEMBER, mei);
+    worksAs(cashier);
     const page = await open("/staff");
     await atTheDesk();
     await sessionBecomes(null);
     expect(await problem()).toHaveTextContent("Your session has ended. Please sign in again.");
     expect(page.url()).toBe(`${LOGIN}?reason=ended`);
-    expect(screen.queryByRole("heading", { name: "Staff desk" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
 
     // The note goes once they are in again.
-    fake.access = null;
     await signIn();
     await atTheDesk();
-    expect(page.url()).toBe("/staff");
+    expect(page.url()).toBe(DESK);
   });
 
-  it.each(["session", "access"])(
-    "do not mistake a lost connection for a sign-out: %s",
-    async (what) => {
-      signedInAs(MEMBER, mei);
-      fake.trouble.set(what, "fails");
-      fake.trouble.set("board", "fails");
-      const page = await open("/staff");
-      await atTheDesk();
-      expect(page.url()).toBe("/staff");
-      expect(fake.session).not.toBeNull();
-    },
-  );
+  it("close at once for someone who is taken off the team while one is open", async () => {
+    worksAs(cashier);
+    const page = await open("/staff");
+    await atTheDesk();
+    fake.staff.clear();
+    await ringBell();
+    expect(await problem()).toHaveTextContent("This account isn't on the café's staff list.");
+    expect(page.url()).toBe(`${LOGIN}?reason=denied`);
+  });
+
+  it("do not mistake a lost connection for a sign-out", async () => {
+    worksAs(cashier);
+    fake.trouble.set("session", "fails");
+    const page = await open("/staff");
+    await atTheDesk();
+    expect(page.url()).toBe(DESK);
+
+    // Nothing opens before the server has said who this is, but nobody has to sign in again either.
+    fake.trouble.set("access", "fails");
+    const again = await open("/staff");
+    expect(await screen.findByText(/^No connection\./)).toBeVisible();
+    expect(again.url()).toBe(DESK);
+    expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
+    expect(fake.session).not.toBeNull();
+    fake.trouble.clear();
+    tap("Try again");
+    await atTheDesk();
+  });
 
   it("say who is signed in, and as what", async () => {
-    signedInAs(MEMBER, makeAccount({ roles: ["admin", "staff"] }));
+    fake.branches = [klcc, ttdi];
+    worksAs(staffAt([klcc, "cashier"], [ttdi, "manager"]));
     await open("/staff");
     await atTheDesk();
-    const who = screen.getByTestId("staff-account");
-    expect(within(who).getByText(EMAIL)).toBeVisible();
-    expect(within(who).getByText("Admin · Staff")).toBeVisible();
+    const account = screen.getByTestId("staff-account");
+    expect(within(account).getByText("Mei Lin")).toBeVisible();
+    expect(within(account).getByText("Cashier")).toBeVisible();
+    const menu = await accountMenu();
+    expect(menu.getByText(EMAIL)).toBeVisible();
+    expect(menu.getByText("Cashier · KLCC")).toBeVisible();
+    expect(menu.getByText("Branch manager · TTDI")).toBeVisible();
   });
 
   it.each([
     ["", undefined],
     [", even without a connection", "fails" as const],
   ])("sign out%s, and stay closed after that", async (_, trouble) => {
-    signedInAs(MEMBER, mei);
+    worksAs(cashier);
     const page = await open("/staff");
     await atTheDesk();
     if (trouble) fake.trouble.set("signOut", trouble);
-    fireEvent.click(within(screen.getByTestId("staff-account")).getByRole("button"));
+    fireEvent.click((await accountMenu()).getByRole("menuitem", { name: "Sign out" }));
     await waitFor(() => expect(page.url()).toBe(LOGIN));
     await settle();
     expect(await screen.findByText("Signed out")).toBeInTheDocument();
@@ -374,7 +417,10 @@ describe("a forgotten password", () => {
     await settle();
   };
   const NEUTRAL =
-    "If meilin@mochi.com is a staff account, we've emailed it a link to choose a new password.";
+    "If meilin@mochi.example is a staff account, we've emailed it a link to choose a new password.";
+  beforeEach(() => {
+    cafe.domain = "mochi.example";
+  });
 
   it("needs a username first", async () => {
     await open(LOGIN);
@@ -387,10 +433,20 @@ describe("a forgotten password", () => {
     await open(LOGIN);
     type(username(), "Meilin");
     await forgot();
-    expect(fake.sendLink).toHaveBeenCalledWith("meilin@mochi.com", {
+    expect(fake.sendLink).toHaveBeenCalledWith("meilin@mochi.example", {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     expect(await screen.findByText(NEUTRAL)).toBeVisible();
+  });
+
+  // That domain is somebody else's, who could use the link.
+  it("sends nothing to the demo's domain", async () => {
+    cafe.domain = "mochi.com";
+    await open(LOGIN);
+    type(username(), "meilin");
+    await forgot();
+    expect(await problem()).toHaveTextContent("Demo accounts can't get email.");
+    expect(fake.sendLink).not.toHaveBeenCalled();
   });
 
   // Only an account that exists can have had too many emails, so saying so would give it away.
@@ -417,10 +473,11 @@ describe("a forgotten password", () => {
   });
 
   it.each([
-    ["staff to their desk", mei, "/staff"],
-    ["a customer to their own page", makeAccount(), "/me"],
-  ])("leads back after the new password is saved: %s", async (_, account, to) => {
-    signedInAs(MEMBER, account);
+    ["staff to their desk", cashier, DESK],
+    ["a customer to their own page", null, "/me"],
+  ])("leads back after the new password is saved: %s", async (_, me, to) => {
+    if (me) worksAs(me);
+    else signedInAs(MEMBER, makeAccount());
     const page = await open("/reset-password");
     type(screen.getByLabelText(/^New password/), "new-honey-toast");
     tap("Save password");

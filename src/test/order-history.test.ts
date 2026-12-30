@@ -23,7 +23,6 @@ import { makeOrder } from "./order-fixture";
 
 const visit = (over: Partial<Visit> = {}): Visit => ({
   id: "s1",
-  tableNo: "A01",
   paid: false,
   paidAt: null,
   startedAt: 1,

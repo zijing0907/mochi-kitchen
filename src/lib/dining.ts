@@ -1,7 +1,18 @@
 import type { Bill, Order } from "./order-types";
 
-/** The table this device is ordering at, and when that access runs out. */
-export type Dining = { table: string; expiresAt: number };
+/**
+ * The table this device is ordering at, and when that access runs out. `table` is the code in its QR
+ * link, one of a kind in the whole café; `tableNo` is what people see, and another branch may use it too.
+ * `branchId` is where it stands, which decides what can be ordered there.
+ */
+export type Dining = {
+  table: string;
+  tableNo: string;
+  branchId: string | null;
+  expiresAt: number;
+};
+
+const TABLE = /^[A-Z0-9-]{1,8}$/;
 
 /** Reads the table saved in the browser; an outdated or malformed one is dropped. */
 export function readSavedDining(raw: string | null, now: number): Dining | null {
@@ -9,11 +20,13 @@ export function readSavedDining(raw: string | null, now: number): Dining | null 
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
-    const { table, expiresAt } = parsed as Record<string, unknown>;
-    if (typeof table !== "string" || !/^[A-Z0-9-]{1,8}$/.test(table)) return null;
+    // Kept from before tables had a number of their own, it is the same as the code.
+    const { table, tableNo = table, branchId, expiresAt } = parsed as Record<string, unknown>;
+    if (typeof table !== "string" || !TABLE.test(table)) return null;
+    if (typeof tableNo !== "string" || !TABLE.test(tableNo)) return null;
     if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt <= now)
       return null;
-    return { table, expiresAt };
+    return { table, tableNo, branchId: typeof branchId === "string" ? branchId : null, expiresAt };
   } catch {
     return null;
   }
@@ -26,7 +39,7 @@ export function currentBill(
   now: number,
 ): Bill | null {
   if (!table) return null;
-  return bills.find((b) => b.tableNo === table && !b.paid && b.accessExpiresAt > now) ?? null;
+  return bills.find((b) => b.table === table && !b.paid && b.accessExpiresAt > now) ?? null;
 }
 
 /** The rounds on a bill, first round first. */

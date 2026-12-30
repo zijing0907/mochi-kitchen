@@ -1,18 +1,21 @@
 import { isAuthRetryableFetchError, type AuthError } from "@supabase/supabase-js";
-import type { QueryClient } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 
 import { askPasswordLink, signOut } from "./auth";
+import { STALE_ON_JOIN_MS } from "./live-orders";
 import { inTime } from "./load";
-import type { StaffAccess } from "./order-types";
+import type { StaffAccess } from "./staff";
+import { isDemoAddress } from "./staff-email";
 import { checkStaffAccess } from "./staff.functions";
 
 // The café's side of signing in, with the same accounts as everyone else. Who is staff is only ever
 // decided by the server, see `staffAccess`.
 
 /** Why nobody was signed in, or no email was sent. */
-export type StaffTrouble = "wrong" | "unconfirmed" | "denied" | "tooMany" | "offline" | "failed";
+export type StaffTrouble =
+  "wrong" | "unconfirmed" | "denied" | "tooMany" | "offline" | "failed" | "demo";
 
 function troubleWith(error: AuthError): StaffTrouble {
   if (isAuthRetryableFetchError(error)) return "offline";
@@ -45,18 +48,40 @@ async function enter(email: string, password: string): Promise<"granted" | Staff
 export const signInStaff = (email: string, password: string): Promise<"granted" | StaffTrouble> =>
   inTime(enter(email, password)).catch(() => "offline");
 
+/** How often an open staff page asks again by itself; a change of role rings for it at once. */
+const RECHECK_MS = 60_000;
+
+/** What someone may do as staff. The staff pages keep it fresh while they are open. */
+export const staffAccessQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["staff", userId, "access"],
+    queryFn: async (): Promise<StaffAccess> => {
+      const answer = await inTime(checkStaffAccess());
+      // It was ended somewhere else, so what this browser still has of it goes as well.
+      if (answer.access === "ended") await leave();
+      return answer;
+    },
+    staleTime: STALE_ON_JOIN_MS,
+    refetchInterval: RECHECK_MS,
+    // With no connection it fails and says so, instead of waiting without a word.
+    networkMode: "always",
+  });
+
 /**
  * Whether whoever is signed in here may open the staff pages: "nobody" is signed in, or it is
- * "unknown" because the server could not be asked just now.
+ * "unknown" because the server could not be asked just now. Going from one staff page to the next
+ * does not ask again.
  */
-export async function staffHere(): Promise<StaffAccess | { access: "nobody" | "unknown" }> {
+export async function staffHere(
+  queryClient: QueryClient,
+): Promise<StaffAccess | { access: "nobody" | "unknown" }> {
   const { data, error } = await supabase.auth.getSession();
   if (!data.session) return { access: isAuthRetryableFetchError(error) ? "unknown" : "nobody" };
+  const access = staffAccessQuery(data.session.user.id);
+  const known = queryClient.getQueryData(access.queryKey);
+  if (known?.access === "granted") return known;
   try {
-    const answer = await inTime(checkStaffAccess());
-    // It was ended somewhere else, so what this browser still has of it goes as well.
-    if (answer.access === "ended") await leave();
-    return answer;
+    return await queryClient.fetchQuery({ ...access, staleTime: 0, retry: false });
   } catch (reason) {
     console.error("Could not check staff access", reason);
     return { access: "unknown" };
@@ -70,9 +95,11 @@ export async function signOutStaff(queryClient: QueryClient): Promise<void> {
 
 /**
  * Emails a link for a new password. "sent" also covers an account that had too many emails: only one
- * that exists can, so saying so would tell strangers who works here.
+ * that exists can, so saying so would tell strangers who works here. Nothing is ever sent to the demo's
+ * domain: that belongs to somebody else, who could use the link.
  */
 export async function sendStaffPasswordLink(email: string): Promise<"sent" | StaffTrouble> {
+  if (isDemoAddress(email)) return "demo";
   const answer = await inTime(askPasswordLink(email)).catch(() => null);
   if (!answer) return "offline";
   const { error } = answer;

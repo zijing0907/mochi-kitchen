@@ -23,7 +23,6 @@ import type {
 } from "./order-types";
 import {
   BILL_COLUMNS,
-  callerRoles,
   cancelPickupOrder,
   expireUnpaid,
   guestBills,
@@ -37,8 +36,9 @@ import {
   toBill,
   toOrder,
 } from "./orders.server";
+import { isOnTeam } from "./staff-access.server";
 
-/** The signed-in member's points, coupons, roles and orders, newest order first. */
+/** The signed-in member's points, coupons and orders, newest order first. */
 export const getAccount = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<Account> => {
@@ -59,7 +59,7 @@ export const getAccount = createServerFn({ method: "GET" })
         .order("min_spend")
         .order("id");
     // eslint-disable-next-line prefer-const -- three of the four are read again below
-    let [profile, coupons, orders, bills, addresses, roles] = await Promise.all([
+    let [profile, coupons, orders, bills, addresses, isStaff] = await Promise.all([
       readProfile(),
       readCoupons(),
       supabase
@@ -89,15 +89,15 @@ export const getAccount = createServerFn({ method: "GET" })
         .order("created_at", { ascending: false })
         .order("id")
         .limit(10),
-      callerRoles(supabase, userId),
+      isOnTeam(supabase),
     ]);
     if (!profile.error && !profile.data) {
       // Someone whose sign-in began before the welcome step existed: run it now, then read again.
       await joinNow(userId, claims);
-      [profile, coupons, roles] = await Promise.all([
+      [profile, coupons, isStaff] = await Promise.all([
         readProfile(),
         readCoupons(),
-        callerRoles(supabase, userId),
+        isOnTeam(supabase),
       ]);
     }
     const failed = profile.error ?? coupons.error ?? orders.error ?? bills.error ?? addresses.error;
@@ -118,7 +118,7 @@ export const getAccount = createServerFn({ method: "GET" })
       orders: (orders.data ?? []).map(toOrder),
       bills: (bills.data ?? []).map(toBill),
       addresses: (addresses.data ?? []).map(toSavedPlace),
-      roles,
+      isStaff,
     };
   });
 
@@ -131,7 +131,8 @@ const orderFields = {
   cart: cartSchema,
   mode: z.literal("dinein"),
   when: z.enum(DELIVERY_WHENS),
-  tableNo: z.string().max(8).nullable(),
+  /** The code in the table's QR link. */
+  table: z.string().max(8).nullable(),
   /** Made once per checkout in the browser; the same id never places a second order. */
   requestId: z.string().uuid(),
 };

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
+import type { StaffRole } from "@/lib/staff";
 
 // Throwaway people for the database tests. Never point these at the live café.
 const quiet = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -119,6 +120,30 @@ export const join = async (
     })) as { data: unknown; error: unknown },
   );
 
+/** At work at a branch, or as an admin everywhere, as an invitation would have it. */
+export async function atWork(role: StaffRole, branchId?: string, name = "Test"): Promise<Person> {
+  const person = await confirmed();
+  await join(person, person.email, name);
+  await place(person, role, branchId, name);
+  return person;
+}
+export async function place(
+  person: { id: string },
+  role: StaffRole,
+  branchId?: string,
+  name = "Test",
+): Promise<void> {
+  const nobody = null as unknown as string;
+  const { error } = await db().rpc("place_staff", {
+    p_user_id: person.id,
+    p_name: name,
+    p_role: role,
+    p_branch_id: branchId ?? nobody,
+    p_by: nobody,
+  });
+  if (error) throw new Error(error.message);
+}
+
 export async function rolesOf(id: string): Promise<string[]> {
   const rows = must(await db().from("user_roles").select("role").eq("user_id", id));
   return rows.map((r) => r.role).sort();
@@ -171,6 +196,7 @@ export async function forget(): Promise<void> {
     "coupons",
     "delivery_addresses",
     "user_roles",
+    "staff_members",
     "account_erasures",
   ]) {
     await clear(table, "user_id", accounts);

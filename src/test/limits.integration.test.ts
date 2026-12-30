@@ -36,7 +36,7 @@ const times = <T>(n: number, run: (i: number) => T) => Array.from({ length: n },
 const dish = allDishes[0]!;
 const CART = { [lineKey(dish.id, defaultChoices(dish))]: 1 };
 const TABLES = times(10, (i) => `A${String(i + 1).padStart(2, "0")}`);
-type Who = { guestToken: string; network: string | null; tableNo: string; requestId?: string };
+type Who = { guestToken: string; network: string | null; table: string; requestId?: string };
 /** A guest's dine-in order, exactly as the server takes it. */
 async function dineIn(who: Who) {
   const { limited } = await guard();
@@ -45,7 +45,7 @@ async function dineIn(who: Who) {
     saveOrder({
       userId: null,
       guestToken: who.guestToken,
-      tableNo: who.tableNo,
+      table: who.table,
       cart: CART,
       mode: "dinein",
       when: "asap",
@@ -56,7 +56,7 @@ async function dineIn(who: Who) {
 }
 const wait = async (
   action: Action,
-  who: { guestToken?: string; network?: string | null; tableNo?: string },
+  who: { guestToken?: string; network?: string | null; table?: string },
 ) => {
   const { guestWait } = await guard();
   return guestWait(action, { guestToken: null, network: null, ...who });
@@ -79,7 +79,7 @@ describe.skipIf(!enabled)("limits for guests", () => {
 
   describe("stop a flood", () => {
     it("of orders from one phone, and say how long to wait", async () => {
-      const me = { guestToken: newGuest(), network: network(), tableNo: "A01" };
+      const me = { guestToken: newGuest(), network: network(), table: "A01" };
       const allowed = most("order", "guest");
       const answers = [];
       for (let i = 0; i < allowed + 5; i++) answers.push(await dineIn(me));
@@ -104,13 +104,13 @@ describe.skipIf(!enabled)("limits for guests", () => {
       const allowed = most("order", "network");
       const answers = await Promise.all(
         times(allowed + 30, (i) =>
-          wait("order", { guestToken: newGuest(), network: net, tableNo: TABLES[i % 10]! }),
+          wait("order", { guestToken: newGuest(), network: net, table: TABLES[i % 10]! }),
         ),
       );
       expect(answers.filter((seconds) => seconds === 0)).toHaveLength(allowed);
       // Somebody else, on another network, is not affected.
       expect(
-        await wait("order", { guestToken: newGuest(), network: network(), tableNo: "A03" }),
+        await wait("order", { guestToken: newGuest(), network: network(), table: "A03" }),
       ).toBe(0);
     });
 
@@ -118,12 +118,12 @@ describe.skipIf(!enabled)("limits for guests", () => {
       const allowed = most("order", "table");
       const answers = await Promise.all(
         times(allowed + 10, () =>
-          wait("order", { guestToken: newGuest(), network: network(), tableNo: "A02" }),
+          wait("order", { guestToken: newGuest(), network: network(), table: "A02" }),
         ),
       );
       expect(answers.filter((seconds) => seconds === 0)).toHaveLength(allowed);
       expect(
-        await wait("order", { guestToken: newGuest(), network: network(), tableNo: "A03" }),
+        await wait("order", { guestToken: newGuest(), network: network(), table: "A03" }),
       ).toBe(0);
     });
 
@@ -207,7 +207,7 @@ describe.skipIf(!enabled)("limits for guests", () => {
       const customers = times(50, (i) => ({
         guestToken: newGuest(),
         network: wifi,
-        tableNo: TABLES[i % 10]!,
+        table: TABLES[i % 10]!,
       }));
       for (let round = 0; round < 3; round++) {
         const answers = await Promise.all(customers.map(dineIn));
@@ -220,28 +220,28 @@ describe.skipIf(!enabled)("limits for guests", () => {
 
     it("another round on an open bill, even when the Wi-Fi and the table have reached their limits", async () => {
       const wifi = network();
-      const me = { guestToken: newGuest(), network: wifi, tableNo: "A04" };
+      const me = { guestToken: newGuest(), network: wifi, table: "A04" };
       expect((await dineIn(me)).ok).toBe(true);
       await Promise.all(
         times(most("order", "network") + 20, (i) =>
-          wait("order", { guestToken: newGuest(), network: wifi, tableNo: TABLES[i % 10]! }),
+          wait("order", { guestToken: newGuest(), network: wifi, table: TABLES[i % 10]! }),
         ),
       );
       expect(
-        await wait("order", { guestToken: newGuest(), network: wifi, tableNo: "A06" }),
+        await wait("order", { guestToken: newGuest(), network: wifi, table: "A06" }),
       ).toBeGreaterThan(0);
       await Promise.all(
         times(most("order", "table"), () =>
-          wait("order", { guestToken: newGuest(), network: network(), tableNo: "A04" }),
+          wait("order", { guestToken: newGuest(), network: network(), table: "A04" }),
         ),
       );
       expect(
-        await wait("order", { guestToken: newGuest(), network: network(), tableNo: "A04" }),
+        await wait("order", { guestToken: newGuest(), network: network(), table: "A04" }),
       ).toBeGreaterThan(0);
       for (let round = 0; round < 3; round++) expect((await dineIn(me)).ok).toBe(true);
       // Someone else's open bill, or a bill that is already paid, does not open the door.
       expect(
-        await wait("order", { guestToken: me.guestToken, network: wifi, tableNo: "A05" }),
+        await wait("order", { guestToken: me.guestToken, network: wifi, table: "A05" }),
       ).toBeGreaterThan(0);
       must(
         await db()
@@ -251,12 +251,12 @@ describe.skipIf(!enabled)("limits for guests", () => {
           .select(),
       );
       expect(
-        await wait("order", { guestToken: me.guestToken, network: wifi, tableNo: "A04" }),
+        await wait("order", { guestToken: me.guestToken, network: wifi, table: "A04" }),
       ).toBeGreaterThan(0);
     });
 
     it("a repeated tap gets its first order back, over the limit too, and uses nothing", async () => {
-      const me = { guestToken: newGuest(), network: network(), tableNo: "A06" };
+      const me = { guestToken: newGuest(), network: network(), table: "A06" };
       const requestId = crypto.randomUUID();
       const first = await dineIn({ ...me, requestId });
       if (!first.ok) throw new Error("not placed");
@@ -319,7 +319,7 @@ describe.skipIf(!enabled)("limits for guests", () => {
       vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       expect(
-        await wait("order", { guestToken: newGuest(), network: network(), tableNo: "A01" }),
+        await wait("order", { guestToken: newGuest(), network: network(), table: "A01" }),
       ).toBe(0);
     });
   });
@@ -347,7 +347,7 @@ describe.skipIf(!enabled)("limits for guests", () => {
 
   it("keep no phone code and no address, and nothing for longer than a day", async () => {
     const guestToken = newGuest();
-    await wait("order", { guestToken, network: network(), tableNo: "A07" });
+    await wait("order", { guestToken, network: network(), table: "A07" });
     const rows = await hits();
     expect(rows.length).toBeGreaterThan(0);
     expect(JSON.stringify(rows)).not.toContain(guestToken);

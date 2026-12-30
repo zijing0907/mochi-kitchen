@@ -10,7 +10,7 @@ const round = (over: Partial<Order>): Order => makeOrder(over);
 
 const bill = (over: Partial<Bill> = {}): Bill => ({
   id: "s1",
-  tableNo: "A01",
+  table: "A01",
   paid: false,
   accessExpiresAt: 2000,
   couponUsed: false,
@@ -47,8 +47,14 @@ describe("reading a table QR code", () => {
 
 describe("the table kept on a device", () => {
   it("is used while its time has not run out", () => {
+    const dining = { table: "TTDI-A01", tableNo: "A01", branchId: "ttdi", expiresAt: 2000 };
+    expect(readSavedDining(JSON.stringify(dining), 1000)).toEqual(dining);
+  });
+
+  it("goes on when it was kept before tables had a number of their own", () => {
     const saved = JSON.stringify({ table: "A01", expiresAt: 2000 });
-    expect(readSavedDining(saved, 1000)).toEqual({ table: "A01", expiresAt: 2000 });
+    const read = { table: "A01", tableNo: "A01", branchId: null, expiresAt: 2000 };
+    expect(readSavedDining(saved, 1000)).toEqual(read);
   });
 
   it("is dropped once its time has run out, so an old visit is not continued", () => {
@@ -62,6 +68,7 @@ describe("the table kept on a device", () => {
     expect(readSavedDining("A01", 0)).toBeNull();
     expect(readSavedDining(JSON.stringify({ table: "a b", expiresAt: 9 }), 0)).toBeNull();
     expect(readSavedDining(JSON.stringify({ table: "A01" }), 0)).toBeNull();
+    expect(readSavedDining('{"table":"A01","tableNo":"<b>","expiresAt":9}', 0)).toBeNull();
   });
 });
 
@@ -100,6 +107,7 @@ describe("a personal bill", () => {
   it("is the open, unpaid bill at this device's table and no other", () => {
     expect(currentBill([bill()], "A01", 1000)?.id).toBe("s1");
     expect(currentBill([bill()], "A02", 1000)).toBeNull();
+    expect(currentBill([bill()], "TTDI-A01", 1000)).toBeNull();
     expect(currentBill([bill()], null, 1000)).toBeNull();
     expect(currentBill([bill({ paid: true })], "A01", 1000)).toBeNull();
     expect(currentBill([bill()], "A01", 2000)).toBeNull();

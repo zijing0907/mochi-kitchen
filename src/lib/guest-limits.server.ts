@@ -13,7 +13,8 @@ type Guest = {
   guestToken: string | null;
   /** The code of the visitor's network; null when it is not known. */
   network: string | null;
-  tableNo?: string | null;
+  /** The code in the table's QR link. */
+  table?: string | null;
   /** The same request again never counts twice. */
   requestId?: string | null;
 };
@@ -65,7 +66,7 @@ export async function guestWait(action: GuestAction, guest: Guest): Promise<numb
     p_action: action,
     p_guest: guest.guestToken as string,
     p_network: guest.network as string,
-    p_table: (guest.tableNo ?? null) as string,
+    p_table: (guest.table ?? null) as string,
     p_request_id: (guest.requestId ?? null) as string,
   });
   // A tally that does not work must not close the café.

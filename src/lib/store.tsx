@@ -73,7 +73,6 @@ import {
   type PickupDetails,
   type PlaceOrderResult,
   type ReviewResult,
-  type Role,
   type SaveAddressResult,
   type SyncResult,
 } from "./order-types";
@@ -100,6 +99,10 @@ import { SUPPORT_REQUEST_KEY } from "./support";
 export type { Order } from "./order-types";
 export type { Coupon, OrderLine } from "./pricing";
 
+/** Whether this device may order at the table it scanned; if not, the words that say why. */
+type EnterResult =
+  { ok: true; tableNo: string } | { ok: false; error: "tableUnavailable" | "tableCheckFailed" };
+
 type Store = {
   membership: import("./membership").Membership | null;
   cart: Cart;
@@ -116,7 +119,7 @@ type Store = {
   contactName: string | null;
   /** Changes when a member leaves, so the page on screen starts afresh without what they typed. */
   pageKey: number;
-  roles: Role[];
+  isStaff: boolean;
   /** False while the customer's orders are still loading. */
   ordersReady: boolean;
   /**
@@ -150,6 +153,8 @@ type Store = {
   setAskingMode: (asking: boolean) => void;
   /** The table this device is ordering at; null when not dining in. */
   dining: Dining | null;
+  /** The branch that table is at. */
+  tableBranch: Branch | null;
   /** This customer's own open bill at that table, once they have ordered. */
   bill: Bill | null;
   /** A member's open table bills from before they signed in here, which are not in their account. */
@@ -169,7 +174,7 @@ type Store = {
   diningEnded: boolean;
   ackDiningEnded: () => void;
   /** Checks a scanned table with the server and, when it is a real table that is switched on, starts dining in there. */
-  enterTable: (code: string) => Promise<"ok" | "unavailable" | "failed">;
+  enterTable: (code: string) => Promise<EnterResult>;
   /** Stops dining in on this device only. Orders and the bill are untouched. */
   leaveTable: () => void;
   /** Add or remove one serving of a cart line, named by its `lineKey`. */
@@ -433,17 +438,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const askTable = useServerFn(checkTable);
   const enterTable = useCallback(
-    async (code: string): Promise<"ok" | "unavailable" | "failed"> => {
+    async (code: string): Promise<EnterResult> => {
       try {
         const result = await inTime(askTable({ data: { table: code.slice(0, 64) } }));
-        if (!result.ok) return "unavailable";
-        setDining({ table: result.table, expiresAt: Date.now() + result.minutes * 60_000 });
+        if (!result.ok) return { ok: false, error: "tableUnavailable" };
+        const { table, tableNo, branchId, minutes } = result;
+        setDining({ table, tableNo, branchId, expiresAt: Date.now() + minutes * 60_000 });
         setDiningEnded(false);
         // The table replaces an earlier pick, so when it ends the customer is asked again.
         chooseMode(null);
-        return "ok";
+        return { ok: true, tableNo };
       } catch {
-        return "failed";
+        return { ok: false, error: "tableCheckFailed" };
       }
     },
     [askTable, setDining, chooseMode],
@@ -464,6 +470,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [branches, branchId],
   );
   const branchPending = branchId !== null && branchesLoad.state !== "ready";
+  const tableBranch = useMemo(
+    () => branches.find((b) => b.id === dining?.branchId) ?? null,
+    [branches, dining?.branchId],
+  );
   const chooseBranch = useCallback((id: string, dropLines: readonly string[] = []) => {
     setBranchId(id);
     window.localStorage.setItem(BRANCH_KEY, id);
@@ -623,21 +633,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // Only a table's orders go this way; pick-up and delivery are placed, then paid.
         if (!dining) return { ok: false, error: "table_not_available" };
         const mode = "dinein";
-        const tableNo = dining.table;
+        const { table } = dining;
         if (!userId && !guestToken) return { ok: false, error: "failed" };
         const lines = Object.entries(cart).sort(([a], [b]) => a.localeCompare(b));
         const requestId = requestIdFor(
-          JSON.stringify([userId ?? guestToken, mode, tableNo, when, couponId, lines]),
+          JSON.stringify([userId ?? guestToken, mode, table, when, couponId, lines]),
         );
         let result: PlaceOrderResult;
         if (userId) {
-          result = await sendOrder({ data: { cart, mode, when, tableNo, couponId, requestId } });
+          result = await sendOrder({ data: { cart, mode, when, table, couponId, requestId } });
           // A refused coupon may have been used elsewhere, so the account is reloaded either way.
           await queryClient.invalidateQueries({ queryKey: accountKey(userId) });
           void queryClient.invalidateQueries({ queryKey: HISTORY_KEY });
         } else {
           result = await sendGuestOrder({
-            data: { cart, mode, when, tableNo, guestToken: guestToken ?? "", requestId },
+            data: { cart, mode, when, table, guestToken: guestToken ?? "", requestId },
           });
           await queryClient.invalidateQueries({ queryKey: guestKey(guestToken ?? "") });
           void queryClient.invalidateQueries({ queryKey: HISTORY_KEY });
@@ -647,7 +657,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setCart({});
           // Ordering again keeps the table open on this device for as long as the server allows.
           if (result.accessExpiresAt) {
-            setDining({ table: dining.table, expiresAt: result.accessExpiresAt });
+            setDining({ ...dining, expiresAt: result.accessExpiresAt });
           }
         } else if (result.error === "table_not_available") {
           setDining(null);
@@ -1025,7 +1035,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const askingBill = useMemo(() => {
     const next =
       accountLoad.state === "loading" ? null : guestBills.find((b) => !billsLater.includes(b.id));
-    return next ? { ...next, joins: currentBill(bills, next.tableNo, Date.now()) !== null } : null;
+    return next ? { ...next, joins: currentBill(bills, next.table, Date.now()) !== null } : null;
   }, [accountLoad.state, guestBills, billsLater, bills]);
   const addresses = userId ? (mine?.addresses ?? NO_PLACES) : guestPlaces;
 
@@ -1092,7 +1102,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       phone: mine?.phone ?? guestContact?.phone ?? null,
       contactName: guestContact?.name ?? null,
       pageKey,
-      roles: mine?.roles ?? [],
+      isStaff: mine?.isStaff ?? false,
       ordersReady,
       loads,
       live,
@@ -1108,6 +1118,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       askingMode,
       setAskingMode,
       dining,
+      tableBranch,
       bill,
       guestBills,
       askingBill,
@@ -1151,6 +1162,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       chooseMode,
       askingMode,
       dining,
+      tableBranch,
       bill,
       guestBills,
       askingBill,

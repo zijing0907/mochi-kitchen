@@ -21,7 +21,6 @@ export type Owner = { userId: string | null; guestToken: string | null };
 
 const visitSchema = z.object({
   id: z.string(),
-  table_code: z.string(),
   payment_status: z.string(),
   paid_at: z.string().nullable(),
   created_at: z.string(),
@@ -30,7 +29,7 @@ const visitSchema = z.object({
   review_comment: z.string().nullable(),
 });
 const VISIT_COLUMNS =
-  "id, table_code, payment_status, paid_at, created_at, rating_food, rating_experience, review_comment" as const;
+  "id, payment_status, paid_at, created_at, rating_food, rating_experience, review_comment" as const;
 
 function toVisit(value: unknown): Visit | null {
   const parsed = visitSchema.safeParse(value);
@@ -38,7 +37,6 @@ function toVisit(value: unknown): Visit | null {
   const v = parsed.data;
   return {
     id: v.id,
-    tableNo: v.table_code,
     paid: v.payment_status === "paid",
     paidAt: v.paid_at ? new Date(v.paid_at).getTime() : null,
     startedAt: new Date(v.created_at).getTime(),

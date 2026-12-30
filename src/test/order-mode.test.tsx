@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  detailOf,
   fake,
   goTo,
   home,
@@ -15,7 +16,9 @@ import {
   signedInAs,
   sitAt,
   tap,
+  ttdi,
 } from "./app";
+import { makeOrder } from "./order-fixture";
 
 /** Closing the browser tab forgets the visit; what the device remembers stays. */
 const newVisit = () => window.sessionStorage.clear();
@@ -430,6 +433,72 @@ describe("dining in", () => {
     expect(screen.getByTestId("dinein-chip")).toHaveTextContent("Dine in · Table A01");
     expect(app.url()).toBe("/menu");
     expect(question()).toBeNull();
+  });
+
+  it("keeps two tables with the same number at different branches apart", async () => {
+    const accessExpiresAt = Date.now() + 3_600_000;
+    fake.guest = {
+      orders: [makeOrder({ id: "klcc", sessionId: "s1", total: 30, subtotal: 30 })],
+      bills: [{ id: "s1", table: "A01", paid: false, accessExpiresAt, couponUsed: false }],
+    };
+    sitAt("A01", 60);
+    await open("/bill");
+    expect(await screen.findByTestId("bill-total")).toHaveTextContent("30.00");
+
+    await open("/menu?table=TTDI-A01");
+    tap("Switch to Table TTDI-A01");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByTestId("dinein-chip")).toHaveTextContent("Dine in · Table A01");
+    fake.placeRound.mockResolvedValue({ ok: false, error: "failed" });
+    tap("Add Honey Milk Toast");
+    fireEvent.click(screen.getByTestId("checkout-button"));
+    tap("Place order");
+    await waitFor(() => expect(fake.placeRound).toHaveBeenCalledOnce());
+    expect(fake.placeRound.mock.calls[0]![0].data).toMatchObject({ table: "TTDI-A01" });
+
+    // The bill at the other branch stays there.
+    await open("/bill");
+    expect(screen.getByTestId("bill-place")).toHaveTextContent("Dine in · Table A01");
+    expect(screen.queryByTestId("bill-total")).toBeNull();
+  });
+
+  it("offers what the branch at the table sells, and nothing else", async () => {
+    fake.branches = [{ ...klcc, unavailable: ["toast"] }, ttdi];
+    window.localStorage.setItem("mochi-cart", JSON.stringify({ toast: 1, roll: 1 }));
+    await open("/menu?table=A01");
+    expect(await screen.findByTestId("sold-out")).toHaveTextContent("Not sold at this store");
+    expect(screen.queryByRole("button", { name: "Add Honey Milk Toast" })).toBeNull();
+
+    // What was in the cart before has to go first.
+    fireEvent.click(screen.getByTestId("checkout-button"));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.getByRole("alert")).toHaveTextContent("Remove the items this store doesn't sell");
+    expect(sheet.getByRole("button", { name: "Place order" })).toBeDisabled();
+    fireEvent.click(sheet.getByRole("button", { name: "Remove Honey Milk Toast" }));
+    expect(sheet.getByRole("button", { name: "Place order" })).toBeEnabled();
+
+    // It changes while they choose: the server says no, and the cart then shows which one it is.
+    fake.branches = [{ ...klcc, unavailable: ["roll"] }, ttdi];
+    fake.placeRound.mockResolvedValue({ ok: false, error: "item_unavailable" });
+    fireEvent.click(sheet.getByRole("button", { name: "Place order" }));
+    expect(await sheet.findByText("Not sold at this store")).toBeVisible();
+    expect(sheet.getByRole("button", { name: "Place order" })).toBeDisabled();
+  });
+
+  it("orders again only what the branch at the table sells", async () => {
+    fake.branches = [{ ...klcc, unavailable: ["toast"] }, ttdi];
+    const line = (dishId: string) => ({ key: dishId, dishId, choices: {}, qty: 1, unitPrice: 12 });
+    const earlier = { mode: "pickup", status: "done", tableNo: null, sessionId: null } as const;
+    const lines = [line("toast"), line("roll")];
+    const order = makeOrder({ ...earlier, branchId: ttdi.id, lines });
+    fake.history = { groups: [detailOf(order).group], more: false };
+    sitAt("A01", 60);
+    await open("/orders?tab=completed");
+    fireEvent.click(await screen.findByRole("button", { name: "Order again" }));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.getByTestId("reorder-table")).toHaveTextContent("Table A01");
+    expect(sheet.getByTestId("reorder-sold-out")).toHaveTextContent("Honey Milk Toast");
+    expect(sheet.getByTestId("reorder-ready")).toHaveTextContent("Sea Salt Butter Roll");
   });
 
   it("asks when the table's time ran out before this visit", async () => {
