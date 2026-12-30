@@ -6,15 +6,20 @@ import type { DeliveryPlace, DeliveryRules } from "@/lib/delivery";
 import type { Membership, MembershipRules } from "@/lib/membership";
 import type { Notification, NotificationFeed } from "@/lib/notifications";
 import type { HistoryPage, OrderDetail } from "@/lib/order-history";
-import type {
-  Account,
-  GuestData,
-  Order,
-  SaveAddressResult,
-  StaffAccess,
-  TableCheck,
-} from "@/lib/order-types";
+import type { Account, GuestData, Order, SaveAddressResult, TableCheck } from "@/lib/order-types";
 import type { Branch } from "@/lib/pickup";
+import type {
+  BranchRole,
+  CustomerBill,
+  OpenOrder,
+  OpenOrders,
+  OrderDetails,
+  StaffAccess,
+  StaffMe,
+  StaffOrder,
+  StaffTable,
+  Team,
+} from "@/lib/staff";
 import type { TicketDetail, TicketList, TicketSummary } from "@/lib/support";
 import { getRouter } from "@/router";
 import { routeTree } from "@/routeTree.gen";
@@ -45,8 +50,12 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     ticket: null as unknown,
     /** What does not work: questions to the server that fail or are never answered, or the "map". */
     trouble: new Map<string, "fails" | "silent">(),
+    /** How often the server was asked each of them. */
+    asked: new Map<string, number>(),
     /** Everyone listening for the private signal that something of this customer's changed. */
     bells: new Set<(reason: "event") => void>(),
+    /** Whether that signal gets through. */
+    live: true,
     qrText: "",
     checkTable: vi.fn(),
     linkBill: vi.fn(),
@@ -54,6 +63,7 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     saveAddress: vi.fn(),
     deleteAddress: vi.fn(),
     placePickup: vi.fn(),
+    placeRound: vi.fn(),
     sendTicket: vi.fn(),
     sendMessage: vi.fn(),
     readTicket: vi.fn(),
@@ -69,17 +79,28 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     sendLink: vi.fn(),
     savePassword: vi.fn(),
     joinMember: vi.fn(),
-    /** Whether the staff pages open, if that is not simply up to the account's roles. */
+    /** Who is on the team, by user id. */
+    staff: new Map<string, unknown>(),
+    /** Whether the staff pages open, if that is not simply up to being on the team. */
     access: null as unknown,
-    /** What the staff desk shows. */
-    board: null as unknown,
-    addMember: vi.fn(),
+    /** The orders, the tables and the team of all branches together. */
+    staffOrders: [] as unknown[],
+    staffTables: [] as unknown[],
+    /** By how much the server's clock is ahead of this device's, in milliseconds. */
+    clockAhead: 0,
+    /** A customer's whole bill, by the id of any order on it. */
+    customerBills: new Map<string, unknown>(),
+    team: null as unknown,
+    moveOrder: vi.fn(),
+    inviteStaff: vi.fn(),
     cancelInvite: vi.fn(),
+    saveStaff: vi.fn(),
   };
   /** The server's answer to one kind of question, unless that is in trouble. */
   const ask =
     <Request, Answer>(what: string, answer: (request: Request) => Answer) =>
     async (request: Request): Promise<Answer> => {
+      fake.asked.set(what, (fake.asked.get(what) ?? 0) + 1);
       const trouble = fake.trouble.get(what);
       if (trouble === "silent") await new Promise(() => {});
       if (trouble) throw new Error(`No connection: ${what}`);
@@ -132,17 +153,75 @@ vi.mock("@/integrations/supabase/client", async () => {
 });
 vi.mock("@/integrations/lovable/index", () => ({ lovable: {} }));
 vi.mock("@/lib/member.functions", () => ({ joinMember: fake.joinMember }));
-vi.mock("@/lib/staff.functions", async (original) => ({
-  ...(await original<object>()),
-  getStaffBoard: ask("board", () => fake.board),
-  checkStaffAccess: ask("access", (): StaffAccess => {
-    if (fake.access) return fake.access as StaffAccess;
-    const { roles } = fake.accounts.get(fake.session?.user.id ?? "") as Account;
-    return roles.length > 0 ? { access: "granted", roles } : { access: "denied" };
-  }),
-  addTeamMember: fake.addMember,
-  cancelTeamInvite: fake.cancelInvite,
-}));
+vi.mock("@/lib/staff.functions", async (original) => {
+  const { isOpen, roleAt, roleCan } = await import("@/lib/staff");
+  type AtBranch = { data: { branchId: string | null } };
+  type OneOrder = { data: { branchId: string | null; orderId: string } };
+  const me = () => fake.staff.get(fake.session?.user.id ?? "") as StaffMe | undefined;
+  const roleHere = ({ data }: AtBranch) => {
+    const who = me();
+    return who ? roleAt(who, data.branchId) : null;
+  };
+  /** The orders someone may see at that branch, as much of each as their role gets; null for nobody's business. */
+  const ordersFor = (request: AtBranch): OrderDetails[] | null => {
+    const role = roleHere(request);
+    const desk = roleCan(role, "orders");
+    if (!desk && !roleCan(role, "kitchen")) return null;
+    const { branchId } = request.data;
+    return (fake.staffOrders as OrderDetails[])
+      .filter((order) => branchId === null || order.branchId === branchId)
+      .map((order) => (desk ? order : { ...order, desk: null, money: null, rider: null }));
+  };
+  return {
+    ...(await original<object>()),
+    checkStaffAccess: ask("access", (): StaffAccess => {
+      if (fake.access) return fake.access as StaffAccess;
+      const who = me();
+      return who ? { access: "granted", me: who } : { access: "denied" };
+    }),
+    // Like the database, these answer for one branch, and only to those who may do this there.
+    getStaffOrders: ask("staffOrders", (request: AtBranch): StaffOrder[] | null =>
+      ordersFor(request),
+    ),
+    getOpenOrders: ask("openOrders", (request: AtBranch): OpenOrders | null => {
+      const orders = ordersFor(request)
+        ?.filter(isOpen)
+        .map(({ money: _, rider: __, ...order }): OpenOrder => order);
+      return orders ? { at: Date.now() + fake.clockAhead, orders } : null;
+    }),
+    getStaffOrder: ask("staffOrder", (request: OneOrder): OrderDetails | null => {
+      const order = ordersFor(request)?.find(({ id }) => id === request.data.orderId);
+      return order && (order.desk || isOpen(order)) ? order : null;
+    }),
+    getCustomerBill: ask("customerBill", (request: OneOrder): CustomerBill | null => {
+      const { orderId } = request.data;
+      const here = ordersFor(request)?.some(({ id }) => id === orderId);
+      if (!here || !roleCan(roleHere(request), "payments")) return null;
+      return (fake.customerBills.get(orderId) as CustomerBill | undefined) ?? null;
+    }),
+    getStaffTables: ask("staffTables", (request: AtBranch): StaffTable[] | null => {
+      if (!roleCan(roleHere(request), "tables")) return null;
+      const { branchId } = request.data;
+      return (fake.staffTables as StaffTable[]).filter(
+        (table) => branchId === null || table.branchId === branchId,
+      );
+    }),
+    getTeam: ask("team", (request: AtBranch): Team | null => {
+      if (!roleCan(roleHere(request), "team")) return null;
+      const { members, invites } = fake.team as Team;
+      const { branchId } = request.data;
+      if (branchId === null) return { members, invites };
+      return {
+        members: members.filter(({ places }) => places.some((p) => p.branchId === branchId)),
+        invites: invites.filter((invite) => invite.branchId === branchId),
+      };
+    }),
+    updateOrderStatus: fake.moveOrder,
+    inviteTeamMember: fake.inviteStaff,
+    cancelTeamInvite: fake.cancelInvite,
+    saveTeamMember: fake.saveStaff,
+  };
+});
 vi.mock("@/lib/live-orders", async (original) => {
   const { useEffect } = await import("react");
   return {
@@ -152,7 +231,7 @@ vi.mock("@/lib/live-orders", async (original) => {
         fake.bells.add(onRing);
         return () => void fake.bells.delete(onRing);
       }, [onRing]);
-      return true;
+      return fake.live;
     },
   };
 });
@@ -166,6 +245,8 @@ vi.mock("@/lib/orders.functions", async (original) => ({
   checkTable: fake.checkTable,
   placePickupOrder: fake.placePickup,
   placeGuestPickupOrder: fake.placePickup,
+  placeOrder: fake.placeRound,
+  placeGuestOrder: fake.placeRound,
 }));
 vi.mock("@/lib/delivery.functions", async (original) => ({
   ...(await original<object>()),
@@ -248,6 +329,12 @@ export const klcc: Branch = {
   fictional: true,
   unavailable: [],
 };
+export const ttdi: Branch = {
+  ...klcc,
+  id: "33333333-3333-4333-8333-333333333333",
+  code: "TTDI",
+  name: { en: "Mochi's TTDI", zh: "麻薯 TTDI 店" },
+};
 const rules: DeliveryRules = {
   minOrder: 20,
   freeFrom: 40,
@@ -303,7 +390,7 @@ export const makeAccount = (over: Partial<Account> = {}): Account => ({
   orders: [],
   bills: [],
   addresses: [],
-  roles: [],
+  isStaff: false,
   ...over,
 });
 /** An address within reach of the KLCC branch. */
@@ -406,7 +493,7 @@ export const rememberAddress = () => {
 export const sitAt = (table: string, minutes: number) =>
   window.localStorage.setItem(
     "mochi-dining",
-    JSON.stringify({ table, expiresAt: Date.now() + minutes * 60_000 }),
+    JSON.stringify({ table, branchId: klcc.id, expiresAt: Date.now() + minutes * 60_000 }),
   );
 
 /** Lets everything that is on its way arrive. */
@@ -456,7 +543,9 @@ export async function open(path = "/", { skip = true } = {}): Promise<Opened> {
   // The café's own people do not get the customers' launch screen.
   if (path.startsWith("/staff")) await screen.findByRole("main");
   else {
-    const launchScreen = await screen.findByRole("button", { name: /^(Skip|跳过)/ });
+    // A question can already be on top of it.
+    const skipButton = { name: /^(Skip|跳过)/, hidden: true };
+    const launchScreen = await screen.findByRole("button", skipButton);
     if (skip) fireEvent.click(launchScreen);
   }
   await settle();
@@ -475,6 +564,18 @@ const sessionFor = (userId: string) => ({ user: { id: userId, email: EMAIL } });
 export const signedInAs = (userId: string, account: Account) => {
   fake.accounts.set(userId, account);
   fake.session = sessionFor(userId);
+};
+/** Someone's role at each branch where they work: `staffAt([klcc, "cashier"])`. */
+export const staffAt = (...places: [Branch, BranchRole][]): StaffMe => ({
+  name: "Mei Lin",
+  admin: false,
+  places: places.map(([branch, role]) => ({ branchId: branch.id, role })),
+});
+export const ADMIN: StaffMe = { name: "Mochi Tan", admin: true, places: [] };
+/** Puts someone on the team, and signs them in on this device. */
+export const worksAs = (me: StaffMe, userId = MEMBER) => {
+  fake.staff.set(userId, me);
+  signedInAs(userId, makeAccount({ isStaff: true }));
 };
 /** The sign-in service says who is here now: someone signed in, or (null) the session ended elsewhere. */
 export const sessionBecomes = async (userId: string | null) => {
@@ -502,7 +603,9 @@ beforeEach(() => {
   fake.accounts.clear();
   fake.accounts.set(MEMBER, makeAccount());
   fake.trouble.clear();
+  fake.asked.clear();
   fake.bells.clear();
+  fake.live = true;
   fake.guest = { orders: [], bills: [] } satisfies GuestData;
   fake.guestBills = [];
   fake.linkBill.mockReset();
@@ -520,7 +623,16 @@ beforeEach(() => {
   fake.checkTable
     .mockReset()
     .mockImplementation(async ({ data }: { data: { table: string } }): Promise<TableCheck> =>
-      data.table === "A01" ? { ok: true, table: "A01", minutes: 180 } : { ok: false },
+      // KLCC's A01, and the one TTDI could have.
+      ["A01", "TTDI-A01"].includes(data.table)
+        ? {
+            ok: true,
+            table: data.table,
+            tableNo: "A01",
+            branchId: (data.table === "A01" ? klcc : ttdi).id,
+            minutes: 180,
+          }
+        : { ok: false },
     );
   fake.searchAddress.mockReset().mockResolvedValue({ places: [] });
   // Like the database, it changes only an address that is in this member's account.
@@ -547,6 +659,7 @@ beforeEach(() => {
     );
   fake.deleteAddress.mockReset().mockResolvedValue({ ok: true });
   fake.placePickup.mockReset();
+  fake.placeRound.mockReset();
   fake.sendTicket.mockReset();
   fake.sendMessage.mockReset().mockResolvedValue({ ok: true, reopened: false });
   fake.readTicket.mockReset().mockResolvedValue(true);
@@ -559,11 +672,18 @@ beforeEach(() => {
   fake.signIn.mockReset();
   fake.sendLink.mockReset().mockResolvedValue({ error: null });
   fake.savePassword.mockReset().mockResolvedValue({ error: null });
-  fake.access = null;
   fake.joinMember.mockReset().mockResolvedValue("member");
-  fake.board = { allowed: false };
-  fake.addMember.mockReset();
-  fake.cancelInvite.mockReset();
+  fake.staff.clear();
+  fake.access = null;
+  fake.staffOrders = [];
+  fake.staffTables = [];
+  fake.clockAhead = 0;
+  fake.customerBills.clear();
+  fake.team = { members: [], invites: [] } satisfies Team;
+  fake.moveOrder.mockReset().mockResolvedValue("moved");
+  fake.inviteStaff.mockReset().mockResolvedValue("invited");
+  fake.cancelInvite.mockReset().mockResolvedValue("cancelled");
+  fake.saveStaff.mockReset().mockResolvedValue("saved");
 });
 
 afterEach(() => {

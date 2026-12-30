@@ -1,27 +1,34 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
 
-import { useAuth } from "@/lib/auth";
+import { LoadNote } from "@/components/LoadNote";
+import { StaffFrame, StaffShell } from "@/components/staff/StaffShell";
+import { useAuth, type AuthUser } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import type { Role } from "@/lib/order-types";
-import { signOutStaff, staffHere } from "@/lib/staff-auth";
+import { LOADING, useLoad } from "@/lib/load";
+import { signOutStaff, staffAccessQuery, staffHere } from "@/lib/staff-auth";
+import { DeskProvider } from "@/lib/staff-desk";
+
+type Reason = "denied" | "unconfirmed" | "ended";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // The staff pages. The sign-in session lives in the browser, so the check starts there and the server
 // answers it. This only guards the page: every staff server function checks the caller again.
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async (): Promise<{ roles: Role[] }> => {
-    const here = await staffHere();
-    if (here.access === "granted") return { roles: here.roles };
-    // A lost connection signs nobody out; the page opens, and has nothing to show until it is back.
-    if (here.access === "unknown") return { roles: [] };
-    throw redirect({
-      to: "/staff/login",
-      search: here.access === "nobody" ? {} : { reason: here.access },
-    });
+  /** `order` is the one whose details are open on top of the page, whichever that is. */
+  validateSearch: ({ order }: Record<string, unknown>): { order?: string | undefined } => ({
+    order: typeof order === "string" && UUID.test(order) ? order : undefined,
+  }),
+  beforeLoad: async ({ context: { queryClient } }) => {
+    const { access } = await staffHere(queryClient);
+    // A lost connection signs nobody out; the page opens, and says so until it is back.
+    if (access === "granted" || access === "unknown") return;
+    throw redirect({ to: "/staff/login", search: access === "nobody" ? {} : { reason: access } });
   },
+  pendingComponent: StaffFrame,
   component: StaffLayout,
 });
 
@@ -30,61 +37,76 @@ let leaving = false;
 
 function StaffLayout() {
   const { user, ready } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
-  const gone = ready && !user;
-
-  useEffect(() => {
-    if (!gone || leaving) return;
-    void navigate({ to: "/staff/login", search: { reason: "ended" }, replace: true });
-  }, [gone, navigate]);
-
-  return (
-    <>
-      <Outlet />
-      {user && <StaffAccount email={user.email} />}
-    </>
+  const sendOut = useCallback(
+    (reason: Reason) => {
+      if (leaving) return;
+      // Whatever they had open is no longer theirs to finish, so nothing asks about it.
+      void navigate({
+        to: "/staff/login",
+        search: { reason },
+        replace: true,
+        ignoreBlocker: true,
+      });
+    },
+    [navigate],
   );
+  const gone = ready && !user;
+  useEffect(() => {
+    if (gone) sendOut("ended");
+  }, [gone, sendOut]);
+
+  if (!user) {
+    return (
+      <StaffFrame>
+        <LoadNote load={LOADING} failed={t("staffOffline")} />
+      </StaffFrame>
+    );
+  }
+  return <AtWork key={user.id} user={user} sendOut={sendOut} />;
 }
 
-/** Who is signed in on this tablet, and the way out. */
-function StaffAccount({ email }: { email: string | null }) {
+/** The pages for whoever is signed in, for as long as the server says that they are staff. */
+function AtWork({ user, sendOut }: { user: AuthUser; sendOut: (reason: Reason) => void }) {
   const { t } = useI18n();
-  const { roles } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
+  const access = useQuery(staffAccessQuery(user.id));
+  const load = useLoad(access);
 
-  const signOut = async () => {
+  const refused = access.data && access.data.access !== "granted" ? access.data.access : null;
+  useEffect(() => {
+    if (refused) sendOut(refused);
+  }, [refused, sendOut]);
+
+  const recheck = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: staffAccessQuery(user.id).queryKey }),
+    [queryClient, user.id],
+  );
+  const signOut = useCallback(async () => {
     leaving = true;
-    setBusy(true);
     try {
       await signOutStaff(queryClient);
-      await navigate({ to: "/staff/login", replace: true });
+      await navigate({ to: "/staff/login", replace: true, ignoreBlocker: true });
       toast(t("signedOut"));
     } finally {
       leaving = false;
     }
-  };
+  }, [navigate, queryClient, t]);
 
+  if (access.data?.access !== "granted") {
+    return (
+      <StaffFrame>
+        <LoadNote load={refused ? LOADING : load} failed={t("staffOffline")} />
+      </StaffFrame>
+    );
+  }
   return (
-    <div
-      data-testid="staff-account"
-      className="sticky bottom-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border bg-card py-1.5 pr-2 pl-4 print:hidden"
-    >
-      <span className="min-w-0 text-xs">
-        <span className="block truncate font-bold">{email}</span>
-        <span className="block text-muted-foreground">
-          {roles.map((role) => t(role === "admin" ? "roleAdmin" : "roleStaff")).join(" · ")}
-        </span>
-      </span>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void signOut()}
-        className="h-11 rounded-full px-4 text-sm font-bold text-primary disabled:opacity-60"
-      >
-        {t("signOut")}
-      </button>
-    </div>
+    <DeskProvider user={user} me={access.data.me} recheck={recheck} signOut={signOut}>
+      <StaffShell>
+        <Outlet />
+      </StaffShell>
+    </DeskProvider>
   );
 }

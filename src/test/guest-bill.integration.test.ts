@@ -149,7 +149,7 @@ describe.skipIf(!enabled)("a guest's table bill, linked to an account", () => {
   beforeAll(async () => {
     branch = await openBranch(PLACES.link);
     staff = (await member()).id;
-    must(await db().from("user_roles").insert({ user_id: staff, role: "staff" }).select());
+    must(await db().from("user_roles").insert({ user_id: staff, role: "admin" }).select());
   });
   afterAll(async () => {
     await forget();

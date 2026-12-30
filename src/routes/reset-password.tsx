@@ -27,7 +27,7 @@ export const Route = createFileRoute("/reset-password")({
 
 function ResetPasswordPage() {
   const { t } = useI18n();
-  const { roles } = useStore();
+  const { isStaff } = useStore();
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ function ResetPasswordPage() {
         }
         toast.success(t("passwordSaved"));
         // Staff go back to work, and customers to their own page.
-        void navigate({ to: roles.length > 0 ? "/staff" : "/me", replace: true });
+        void navigate({ to: isStaff ? "/staff" : "/me", replace: true });
       })
       .finally(() => setBusy(false));
   };

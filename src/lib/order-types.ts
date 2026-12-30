@@ -52,9 +52,6 @@ export function cancellable(order: Pick<Order, "mode" | "status" | "payment">): 
 }
 export const PAYMENT_STATUSES = ["offline", "pending", "paid", "refunded", "void"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
-export const ROLES = ["admin", "staff"] as const;
-export type Role = (typeof ROLES)[number];
-
 export type Order = {
   id: string;
   orderNo: string;
@@ -136,7 +133,8 @@ export type OrderDelivery = {
  */
 export type Bill = {
   id: string;
-  tableNo: string;
+  /** The code in its table's QR link, which finds the bill again. People see `tableNo` instead. */
+  table: string;
   paid: boolean;
   /** When this customer can no longer add rounds to it. The bill itself stays as it is. */
   accessExpiresAt: number;
@@ -156,14 +154,15 @@ export type Account = {
   bills: Bill[];
   /** Saved delivery addresses, the default first. */
   addresses: DeliveryPlace[];
-  roles: Role[];
+  /** Works at the café, so their account leads to the staff pages too. */
+  isStaff: boolean;
 };
 
 /** What a guest's browser gets back for its private code. */
 export type GuestData = { orders: Order[]; bills: Bill[] };
 
 /** An open table bill ordered from this browser before signing in, with its rounds, first round first. */
-export type GuestBill = Bill & { rounds: Order[] };
+export type GuestBill = Bill & { tableNo: string; rounds: Order[] };
 
 /** Whether that bill is in the member's account now, or why it can't be. Refused means unchanged. */
 export type LinkBillResult =
@@ -230,24 +229,6 @@ export type SaveAddressResult =
 
 export type CancelResult = { ok: true; order: Order } | { ok: false; error: "too_late" | "failed" };
 
-export type TableCheck = { ok: true; table: string; minutes: number } | { ok: false };
-
-/** Whether someone may open the staff pages, or why not. */
-export type StaffAccess =
-  { access: "granted"; roles: Role[] } | { access: "denied" | "unconfirmed" | "ended" };
-
-/** What staff see: every order, and whether a member or a guest placed it. */
-export type StaffOrder = Order & { guest: boolean };
-export type TeamMember = { userId: string; email: string; role: Role };
-/** Someone who gets a role once they sign in with this address, proven to be theirs, before it expires. */
-export type TeamInvite = { email: string; role: Role; expiresAt: number };
-export type InviteResult = "granted" | "already" | "invited" | "forbidden" | "failed";
-export type StaffBoard =
-  | { allowed: false }
-  | {
-      allowed: true;
-      isAdmin: boolean;
-      orders: StaffOrder[];
-      team: TeamMember[];
-      invites: TeamInvite[];
-    };
+export type TableCheck =
+  | { ok: true; table: string; tableNo: string; branchId: string | null; minutes: number }
+  | { ok: false };

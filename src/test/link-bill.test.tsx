@@ -44,9 +44,10 @@ const round = (id: string, total: number, over: Partial<Order> = {}): Order =>
     pointsPending: false,
     ...over,
   });
-const billOf = (rounds: Order[], id = BILL, tableNo = "A01"): GuestBill => ({
+const billOf = (rounds: Order[], id = BILL, table = "A01"): GuestBill => ({
   id,
-  tableNo,
+  table,
+  tableNo: table,
   paid: false,
   accessExpiresAt: Date.now() + 60 * 60_000,
   couponUsed: false,
@@ -273,7 +274,7 @@ describe("a bill ordered at the table before signing in", () => {
     );
     expect(totals().sort()).toEqual(["20.00", "75.00"]);
 
-    signedInAs(MEMBER, makeAccount({ orders, bills: [{ ...own, tableNo: "A02" }] }));
+    signedInAs(MEMBER, makeAccount({ orders, bills: [{ ...own, table: "A02" }] }));
     window.sessionStorage.clear();
     await open("/bill");
     expect((await asked()).textContent).not.toContain("become one");

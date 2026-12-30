@@ -1,0 +1,146 @@
+import { useCallback } from "react";
+
+import { useI18n, type Key } from "./i18n";
+import type { Mode } from "./menu";
+import { mytDay, MYT } from "./pickup";
+import type { StaffOrder, StaffRole } from "./staff";
+import { useDesk } from "./staff-desk";
+import type { Pace, Stage } from "./staff-watch";
+import { useStore } from "./store";
+
+const ROLES: Record<StaffRole | "staff", Key> = {
+  cashier: "roleCashier",
+  kitchen: "roleKitchen",
+  manager: "roleManager",
+  admin: "roleAdmin",
+  staff: "roleStaff",
+};
+
+/** What a role is called everywhere, e.g. "Kitchen staff". "staff" is from before staff had branches. */
+export function useRoleLabel(): (role: StaffRole | "staff") => string {
+  const { t } = useI18n();
+  return useCallback((role) => t(ROLES[role]), [t]);
+}
+
+/** A branch as its own people call it, without the café's name: "Bangsar". null is the whole café. */
+export function useBranchLabel(): (branchId: string | null) => string {
+  const { t, pick } = useI18n();
+  const { branches } = useStore();
+  return useCallback(
+    (branchId) => {
+      if (branchId === null) return t("allBranches");
+      const branch = branches.find((b) => b.id === branchId);
+      return branch ? pick(branch.name).replace(/^(Mochi's|麻薯( ·)?) /, "") : "…";
+    },
+    [t, pick, branches],
+  );
+}
+
+/** A time as the staff pages' clock shows it: "12:34 PM", in Malaysia. */
+export function useClock(): (at: number) => string {
+  const { lang } = useI18n();
+  return useCallback(
+    (at) =>
+      new Date(at).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-US", {
+        timeZone: MYT,
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }),
+    [lang],
+  );
+}
+
+/** The same with its day, unless that is today: "Tomorrow 9:30 AM". */
+export function useMoment(): (at: number, now: number) => string {
+  const { t } = useI18n();
+  const clock = useClock();
+  return useCallback(
+    (at, now) => {
+      const day = mytDay(at, now);
+      if (day === "today") return clock(at);
+      return `${day === "tomorrow" ? t("tomorrow") : day} ${clock(at)}`;
+    },
+    [t, clock],
+  );
+}
+
+/** How long something takes, from its minutes: "8 min", "1 h 5 min", "2 days". */
+export function useSpan(): (minutes: number) => string {
+  const { t, tn } = useI18n();
+  return useCallback(
+    (minutes) => {
+      if (minutes < 1) return t("underMinute");
+      if (minutes >= 24 * 60) return tn("spanDays", Math.floor(minutes / (24 * 60)));
+      const hours = Math.floor(minutes / 60);
+      const rest = minutes % 60;
+      return [hours && tn("spanHours", hours), rest && tn("spanMinutes", rest)]
+        .filter(Boolean)
+        .join(" ");
+    },
+    [t, tn],
+  );
+}
+
+const MODES: Record<Mode, Key> = {
+  dinein: "modeDinein",
+  pickup: "modePickup",
+  delivery: "delivery",
+  express: "express",
+};
+/** What a kind of order is called on the staff pages: "Dine-in". */
+export function useModeLabel(): (mode: Mode) => string {
+  const { t } = useI18n();
+  return useCallback((mode) => t(MODES[mode]), [t]);
+}
+
+type Named = Pick<StaffOrder, "mode" | "tableNo" | "pickupNo" | "orderNo" | "branchId">;
+/**
+ * What an order is called at the branch: "Table A03", "Pickup P052" or "Delivery #0048". Among those of
+ * the whole café it also says at which branch, because each may have an A03 and a P052.
+ */
+export function useOrderName(): (order: Named) => string {
+  const { tn } = useI18n();
+  const modeLabel = useModeLabel();
+  const branchLabel = useBranchLabel();
+  const { branchId: here } = useDesk();
+  return useCallback(
+    ({ mode, tableNo, pickupNo, orderNo, branchId }) => {
+      const name = tableNo
+        ? tn("table", tableNo)
+        : `${modeLabel(mode)} ${pickupNo ?? `#${orderNo.slice(orderNo.lastIndexOf("-") + 1)}`}`;
+      return here === null && branchId ? `${name} · ${branchLabel(branchId)}` : name;
+    },
+    [tn, modeLabel, branchLabel, here],
+  );
+}
+
+/** How long an order has been like this, and in a list of what needs somebody, why it does. */
+const PACES: Record<Stage, readonly [now: Key, why: Key]> = {
+  later: ["paceLater", "paceLater"],
+  due: ["paceDue", "whyDue"],
+  waiting: ["paceWaiting", "paceWaiting"],
+  preparing: ["pacePreparing", "pacePreparing"],
+  overdue: ["paceOverdue", "whyOverdue"],
+  ready: ["paceReady", "paceReady"],
+  unserved: ["paceUnserved", "whyUnserved"],
+  uncollected: ["paceUncollected", "whyUncollected"],
+  undispatched: ["paceUndispatched", "whyUndispatched"],
+};
+type Paced = { pace: Pace; order: Pick<StaffOrder, "collectAt"> };
+/** How an order is doing, in words: "Waiting 8 min" in short, or why it needs somebody. */
+export function usePaceText(): (watched: Paced, now: number, why?: boolean) => string {
+  const { t, tn } = useI18n();
+  const span = useSpan();
+  const moment = useMoment();
+  return useCallback(
+    ({ pace: { stage, minutes, tone, startAt }, order: { collectAt } }, now, why = false) => {
+      if (stage === "later") return tn("paceLater", moment(startAt!, now));
+      if (stage === "due" && tone === "urgent")
+        return tn(why ? "whyLate" : "paceLate", span(minutes));
+      if (stage === "due") return why ? tn("whyDue", moment(collectAt!, now)) : t("paceDue");
+      return tn(PACES[stage][why ? 1 : 0], span(minutes));
+    },
+    [t, tn, span, moment],
+  );
+}

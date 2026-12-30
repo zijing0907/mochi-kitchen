@@ -38,13 +38,13 @@ export function ScanSheet({ open, onClose }: { open: boolean; onClose: () => voi
       busy.current = true;
       void enterTable(table)
         .then((result) => {
-          if (result === "ok") {
-            toast.success(tn("tableJoined", table.toUpperCase()));
+          if (result.ok) {
+            toast.success(tn("tableJoined", result.tableNo));
             onClose();
             void navigate({ to: "/menu" });
           } else {
             refused.current = text;
-            setProblem(result === "unavailable" ? "tableUnavailable" : "tableCheckFailed");
+            setProblem(result.error);
           }
         })
         .finally(() => {

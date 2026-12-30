@@ -63,7 +63,7 @@ export function CheckoutSheet({
 }: {
   open: boolean;
   mode: Mode;
-  /** The pick-up branch, or the branch delivering; not read for dine-in. */
+  /** The branch making the order: the one at the table, picked up from, or delivering. */
   branch: Branch | null;
   /** Delivery only: where to, what the preview says it costs, and the rules behind it. */
   delivery: { place: DeliveryPlace; quote: OkQuote; rules: DeliveryRules } | null;
@@ -87,14 +87,14 @@ export function CheckoutSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={`${t("yourOrder")} · ${orderPlace(mode, dinein ? (dining?.table ?? null) : null)}`}
+      title={`${t("yourOrder")} · ${orderPlace(mode, dinein ? (dining?.tableNo ?? null) : null)}`}
     >
       {mode === "pickup" && branch ? (
         <PickupCheckout branch={branch} placing={placing} onPlace={onPlacePickup} />
       ) : mode === "delivery" && delivery ? (
         <DeliveryCheckout {...delivery} placing={placing} onPlace={onPlaceDelivery} />
       ) : dinein ? (
-        <CounterCheckout placing={placing} onPlace={onPlace} />
+        <CounterCheckout branch={branch} placing={placing} onPlace={onPlace} />
       ) : null}
     </BottomSheet>
   );
@@ -102,9 +102,11 @@ export function CheckoutSheet({
 
 /** Dine-in: a round on the customer's bill, paid at the counter. */
 function CounterCheckout({
+  branch,
   placing,
   onPlace,
 }: {
+  branch: Branch | null;
   placing: boolean;
   onPlace: (when: DeliveryWhen, couponId: string | null) => void;
 }) {
@@ -124,11 +126,12 @@ function CounterCheckout({
   const discount = chosen ? couponSavings(chosen, subtotal, "dinein", lines).product : 0;
   const total = Math.max(subtotal - discount, 0);
   const multiplier = memberRules?.tiers.find((t) => t.code === membership?.tier)?.multiplier ?? 1;
+  const blocked = unavailableLines(cart, branch?.unavailable ?? []);
 
   return (
     <>
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-3">
-        <CartLines />
+        <CartLines blocked={blocked} />
 
         <p
           data-testid="pay-at-counter"
@@ -163,7 +166,7 @@ function CounterCheckout({
       <Footer total={total}>
         <button
           type="button"
-          disabled={placing}
+          disabled={placing || blocked.length > 0}
           onClick={() => onPlace("asap", chosen?.id ?? null)}
           className="rounded-full bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-60"
         >
@@ -260,11 +263,6 @@ function PickupCheckout({
         </section>
 
         <CartLines blocked={blocked} />
-        {blocked.length > 0 && (
-          <p role="alert" className="mt-2 text-xs text-destructive">
-            {t("cartHasUnavailable")}
-          </p>
-        )}
 
         <div className="mt-4">
           <p className="text-xs font-bold" id="pickup-time-label">
@@ -504,11 +502,6 @@ function DeliveryCheckout({
         </p>
 
         <CartLines blocked={blocked} />
-        {blocked.length > 0 && (
-          <p role="alert" className="mt-2 text-xs text-destructive">
-            {t("cartHasUnavailable")}
-          </p>
-        )}
 
         <div className="mt-4">
           <p className="text-xs font-bold" id="delivery-pref-label">
@@ -604,62 +597,70 @@ function DeliveryCheckout({
   );
 }
 
-function CartLines({ blocked = [] }: { blocked?: readonly string[] }) {
+/** What is in the cart. `blocked` are the lines the branch does not sell: they have to go first. */
+function CartLines({ blocked }: { blocked: readonly string[] }) {
   const { t, pick } = useI18n();
   const { cart, add, remove } = useStore();
   return (
-    <ul>
-      {Object.entries(cart).map(([key, qty]) => {
-        const { dishId, choices } = parseLineKey(key);
-        const dish = allDishes.find((d) => d.id === dishId);
-        if (!dish) return null;
-        const name = pick(dish.name);
-        const options = choiceNames(dish, choices).map(pick).join(" · ");
-        const off = blocked.includes(key);
-        return (
-          <li
-            key={key}
-            data-testid="checkout-line"
-            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-border py-2.5"
-          >
-            <img
-              src={dish.image}
-              alt=""
-              className={cn("h-12 w-12 rounded-md object-cover", off && "opacity-50")}
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">{name}</p>
-              {options && <p className="truncate text-[11px] text-muted-foreground">{options}</p>}
-              {off ? (
-                <p className="text-[11px] font-bold text-destructive">{t("notAtBranch")}</p>
-              ) : (
-                <p className="text-sm font-extrabold">{rm(unitPrice(dish, choices))}</p>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => remove(key)}
-                aria-label={`${t("remove")} ${name}`}
-                className="flex h-6 w-6 items-center justify-center rounded-full border border-primary text-primary"
-              >
-                <Minus className="h-3.5 w-3.5" strokeWidth={3} />
-              </button>
-              <span className="min-w-4 text-center text-sm font-bold">{qty}</span>
-              <button
-                type="button"
-                onClick={() => add(key)}
-                disabled={off}
-                aria-label={`${t("add")} ${name}`}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
-              >
-                <Plus className="h-3.5 w-3.5" strokeWidth={3} />
-              </button>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul>
+        {Object.entries(cart).map(([key, qty]) => {
+          const { dishId, choices } = parseLineKey(key);
+          const dish = allDishes.find((d) => d.id === dishId);
+          if (!dish) return null;
+          const name = pick(dish.name);
+          const options = choiceNames(dish, choices).map(pick).join(" · ");
+          const off = blocked.includes(key);
+          return (
+            <li
+              key={key}
+              data-testid="checkout-line"
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-border py-2.5"
+            >
+              <img
+                src={dish.image}
+                alt=""
+                className={cn("h-12 w-12 rounded-md object-cover", off && "opacity-50")}
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">{name}</p>
+                {options && <p className="truncate text-[11px] text-muted-foreground">{options}</p>}
+                {off ? (
+                  <p className="text-[11px] font-bold text-destructive">{t("notAtBranch")}</p>
+                ) : (
+                  <p className="text-sm font-extrabold">{rm(unitPrice(dish, choices))}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => remove(key)}
+                  aria-label={`${t("remove")} ${name}`}
+                  className="flex h-6 w-6 items-center justify-center rounded-full border border-primary text-primary"
+                >
+                  <Minus className="h-3.5 w-3.5" strokeWidth={3} />
+                </button>
+                <span className="min-w-4 text-center text-sm font-bold">{qty}</span>
+                <button
+                  type="button"
+                  onClick={() => add(key)}
+                  disabled={off}
+                  aria-label={`${t("add")} ${name}`}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={3} />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {blocked.length > 0 && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {t("cartHasUnavailable")}
+        </p>
+      )}
+    </>
   );
 }
 

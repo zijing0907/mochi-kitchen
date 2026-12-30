@@ -27,7 +27,6 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RewardsRouteImport } from './routes/rewards'
 import { Route as StoresRouteImport } from './routes/stores'
-import { Route as AuthenticatedStaffRouteImport } from './routes/_authenticated/staff'
 import { Route as DeliveryOrderIdRouteImport } from './routes/delivery/$orderId'
 import { Route as OrderOrderIdRouteImport } from './routes/order/$orderId'
 import { Route as PickupOrderIdRouteImport } from './routes/pickup/$orderId'
@@ -37,6 +36,9 @@ import { Route as StaffLoginRouteImport } from './routes/staff.login'
 import { Route as SupportIndexRouteImport } from './routes/support/index'
 import { Route as SupportTicketIdRouteImport } from './routes/support/$ticketId'
 import { Route as SupportNewRouteImport } from './routes/support/new'
+import { Route as AuthenticatedStaffIndexRouteImport } from './routes/_authenticated/staff.index'
+import { Route as AuthenticatedStaffOrdersRouteImport } from './routes/_authenticated/staff.orders'
+import { Route as AuthenticatedStaffTeamRouteImport } from './routes/_authenticated/staff.team'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -127,11 +129,6 @@ const StoresRoute = StoresRouteImport.update({
   path: '/stores',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedStaffRoute = AuthenticatedStaffRouteImport.update({
-  id: '/staff',
-  path: '/staff',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const DeliveryOrderIdRoute = DeliveryOrderIdRouteImport.update({
   id: '/delivery/$orderId',
   path: '/delivery/$orderId',
@@ -177,6 +174,22 @@ const SupportNewRoute = SupportNewRouteImport.update({
   path: '/support/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedStaffIndexRoute = AuthenticatedStaffIndexRouteImport.update({
+  id: '/staff/',
+  path: '/staff/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedStaffOrdersRoute =
+  AuthenticatedStaffOrdersRouteImport.update({
+    id: '/staff/orders',
+    path: '/staff/orders',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedStaffTeamRoute = AuthenticatedStaffTeamRouteImport.update({
+  id: '/staff/team',
+  path: '/staff/team',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -196,7 +209,6 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/rewards': typeof RewardsRoute
   '/stores': typeof StoresRoute
-  '/staff': typeof AuthenticatedStaffRoute
   '/delivery/$orderId': typeof DeliveryOrderIdRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/pickup/$orderId': typeof PickupOrderIdRoute
@@ -206,6 +218,9 @@ export interface FileRoutesByFullPath {
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
+  '/staff/orders': typeof AuthenticatedStaffOrdersRoute
+  '/staff/team': typeof AuthenticatedStaffTeamRoute
+  '/staff/': typeof AuthenticatedStaffIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -225,7 +240,6 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/rewards': typeof RewardsRoute
   '/stores': typeof StoresRoute
-  '/staff': typeof AuthenticatedStaffRoute
   '/delivery/$orderId': typeof DeliveryOrderIdRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/pickup/$orderId': typeof PickupOrderIdRoute
@@ -235,6 +249,9 @@ export interface FileRoutesByTo {
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support': typeof SupportIndexRoute
+  '/staff/orders': typeof AuthenticatedStaffOrdersRoute
+  '/staff/team': typeof AuthenticatedStaffTeamRoute
+  '/staff': typeof AuthenticatedStaffIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -256,7 +273,6 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/rewards': typeof RewardsRoute
   '/stores': typeof StoresRoute
-  '/_authenticated/staff': typeof AuthenticatedStaffRoute
   '/delivery/$orderId': typeof DeliveryOrderIdRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/pickup/$orderId': typeof PickupOrderIdRoute
@@ -266,6 +282,9 @@ export interface FileRoutesById {
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
+  '/_authenticated/staff/orders': typeof AuthenticatedStaffOrdersRoute
+  '/_authenticated/staff/team': typeof AuthenticatedStaffTeamRoute
+  '/_authenticated/staff/': typeof AuthenticatedStaffIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -287,7 +306,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/rewards'
     | '/stores'
-    | '/staff'
     | '/delivery/$orderId'
     | '/order/$orderId'
     | '/pickup/$orderId'
@@ -297,6 +315,9 @@ export interface FileRouteTypes {
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
+    | '/staff/orders'
+    | '/staff/team'
+    | '/staff/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -316,7 +337,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/rewards'
     | '/stores'
-    | '/staff'
     | '/delivery/$orderId'
     | '/order/$orderId'
     | '/pickup/$orderId'
@@ -326,6 +346,9 @@ export interface FileRouteTypes {
     | '/support/$ticketId'
     | '/support/new'
     | '/support'
+    | '/staff/orders'
+    | '/staff/team'
+    | '/staff'
   id:
     | '__root__'
     | '/'
@@ -346,7 +369,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/rewards'
     | '/stores'
-    | '/_authenticated/staff'
     | '/delivery/$orderId'
     | '/order/$orderId'
     | '/pickup/$orderId'
@@ -356,6 +378,9 @@ export interface FileRouteTypes {
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
+    | '/_authenticated/staff/orders'
+    | '/_authenticated/staff/team'
+    | '/_authenticated/staff/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -516,13 +541,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoresRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/staff': {
-      id: '/_authenticated/staff'
-      path: '/staff'
-      fullPath: '/staff'
-      preLoaderRoute: typeof AuthenticatedStaffRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/delivery/$orderId': {
       id: '/delivery/$orderId'
       path: '/delivery/$orderId'
@@ -586,15 +604,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/staff/': {
+      id: '/_authenticated/staff/'
+      path: '/staff'
+      fullPath: '/staff/'
+      preLoaderRoute: typeof AuthenticatedStaffIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/staff/orders': {
+      id: '/_authenticated/staff/orders'
+      path: '/staff/orders'
+      fullPath: '/staff/orders'
+      preLoaderRoute: typeof AuthenticatedStaffOrdersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/staff/team': {
+      id: '/_authenticated/staff/team'
+      path: '/staff/team'
+      fullPath: '/staff/team'
+      preLoaderRoute: typeof AuthenticatedStaffTeamRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
-  AuthenticatedStaffRoute: typeof AuthenticatedStaffRoute
+  AuthenticatedStaffOrdersRoute: typeof AuthenticatedStaffOrdersRoute
+  AuthenticatedStaffTeamRoute: typeof AuthenticatedStaffTeamRoute
+  AuthenticatedStaffIndexRoute: typeof AuthenticatedStaffIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
-  AuthenticatedStaffRoute: AuthenticatedStaffRoute,
+  AuthenticatedStaffOrdersRoute: AuthenticatedStaffOrdersRoute,
+  AuthenticatedStaffTeamRoute: AuthenticatedStaffTeamRoute,
+  AuthenticatedStaffIndexRoute: AuthenticatedStaffIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

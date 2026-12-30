@@ -2,6 +2,10 @@
 // own with VITE_STAFF_EMAIL_DOMAIN; it is only how staff type their address, never what lets them in.
 const DEMO_DOMAIN = "mochi.com";
 
+/** Whether nobody at the café can read this address's mail, because the domain is somebody else's. */
+export const isDemoAddress = (email: string): boolean =>
+  email.trim().toLowerCase().endsWith(`@${DEMO_DOMAIN}`);
+
 /** The domain that was set, or the demo's when nothing usable was. */
 export function domainFrom(set: string | undefined): string {
   const domain = (set ?? "").trim().replace(/^@/, "").toLowerCase();
@@ -26,7 +30,7 @@ export function staffEmail(typed: string, domain = STAFF_DOMAIN): StaffEmail {
   const name = withoutDomain(typed, domain).trim().toLowerCase();
   if (!name) return { ok: false, why: "missing" };
   if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(name)) return { ok: false, why: "elsewhere" };
-  // The same characters an admin can invite, see `addTeamMember`.
+  // The same characters an admin can invite, see `inviteTeamMember`.
   if (!/^[a-z0-9_'+-]+(\.[a-z0-9_'+-]+)*$/.test(name)) return { ok: false, why: "wrong" };
   return { ok: true, email: `${name}@${domain}` };
 }

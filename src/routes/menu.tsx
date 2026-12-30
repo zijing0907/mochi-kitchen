@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, MapPin, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -75,6 +76,7 @@ function MenuPage() {
   const { t, tn, pick } = useI18n();
   const orderPlace = useOrderPlace();
   const search = Route.useSearch();
+  const queryClient = useQueryClient();
   const navigate = Route.useNavigate();
   const goTo = useNavigate();
   const {
@@ -83,6 +85,7 @@ function MenuPage() {
     placePickup,
     placeDelivery,
     dining,
+    tableBranch,
     loaded,
     enterTable,
     branch,
@@ -115,9 +118,10 @@ function MenuPage() {
   const needsFailed = t(pickup ? "storesFailed" : "coverageFailed");
   const place =
     mode &&
-    orderPlace(mode, dining?.table ?? null, pickup ? branch?.id : (deliveryBranch?.id ?? null));
-  // What the branch making the order does not sell.
-  const soldOut = pickup && branch ? branch.unavailable : (deliveryBranch?.unavailable ?? []);
+    orderPlace(mode, dining?.tableNo ?? null, pickup ? branch?.id : (deliveryBranch?.id ?? null));
+  // The branch making the order, and what it does not sell.
+  const maker = dining ? tableBranch : pickup ? branch : deliveryBranch;
+  const soldOut = maker?.unavailable ?? [];
 
   // A scanned table is checked with the server before it is used, then taken out of the address so a
   // reload or a shared link cannot bring it back.
@@ -130,8 +134,8 @@ function MenuPage() {
       setChecking(true);
       const result = await enterTable(code);
       setChecking(false);
-      if (result === "ok") toast.success(tn("tableJoined", code.toUpperCase()));
-      else toast.error(t(result === "unavailable" ? "tableUnavailable" : "tableCheckFailed"));
+      if (result.ok) toast.success(tn("tableJoined", result.tableNo));
+      else toast.error(t(result.error));
     },
     [enterTable, t, tn],
   );
@@ -280,6 +284,9 @@ function MenuPage() {
       failed: "orderFailed",
     } as const;
     if (error === "table_not_available") setReviewing(false);
+    // The menu changed meanwhile: what is not sold any more is then marked in the cart.
+    if (error === "item_unavailable")
+      void queryClient.invalidateQueries({ queryKey: ["branches"] });
     toast.error(t(message[error]));
   };
 
@@ -649,7 +656,7 @@ function MenuPage() {
         <CheckoutSheet
           open={reviewing && canCheckOut}
           mode={mode}
-          branch={pickup ? branch : deliveryBranch}
+          branch={maker}
           delivery={deliveryCheckout}
           onPlaceDelivery={(details, couponId) => void sendDelivery(details, couponId)}
           onClose={() => setReviewing(false)}
@@ -681,7 +688,7 @@ function MenuPage() {
         title={t("changeTableTitle")}
       >
         <div className="px-4 pb-6 text-sm leading-6">
-          <p>{tn("changeTableFrom", dining?.table ?? "")}</p>
+          <p>{tn("changeTableFrom", dining?.tableNo ?? "")}</p>
           <p>{tn("changeTableTo", switchTo ?? "")}</p>
           <div className="mt-4 grid grid-cols-2 gap-3">
             <button
@@ -689,7 +696,7 @@ function MenuPage() {
               onClick={() => setSwitchTo(null)}
               className="rounded-full bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
             >
-              {tn("keepTable", dining?.table ?? "")}
+              {tn("keepTable", dining?.tableNo ?? "")}
             </button>
             <button
               type="button"
@@ -715,7 +722,7 @@ function DishRow({
   onChoose,
 }: {
   dish: Dish;
-  /** The chosen pick-up branch does not sell this dish. */
+  /** The branch making the order does not sell this dish. */
   soldOut: boolean;
   onChoose: (dish: Dish) => void;
 }) {

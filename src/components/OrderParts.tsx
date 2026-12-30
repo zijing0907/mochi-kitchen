@@ -24,7 +24,7 @@ export function ModeIcon({ mode, className }: { mode: Mode; className?: string }
  * How one ordered line reads: the names kept with the order when it has them, today's menu for
  * older orders, and a plain note when the dish has since left the menu. A line is never hidden.
  */
-export function useLineText(): (line: OrderLine) => {
+export function useLineText(): (line: Omit<OrderLine, "unitPrice">) => {
   name: string;
   options: string;
   image: string;

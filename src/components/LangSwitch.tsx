@@ -11,8 +11,16 @@ export function LangSwitch() {
   );
 }
 
-/** The capsule itself, for a page with its own place for it. `side` is how each language looks. */
-export function LangCapsule({ className, side }: { className: string; side: string }) {
+/** The capsule itself, for a page with its own place for it. `side` is how each language looks, `line` what is between them. */
+export function LangCapsule({
+  className,
+  side,
+  line = "h-3.5 w-px bg-border",
+}: {
+  className: string;
+  side: string;
+  line?: string;
+}) {
   const { lang, setLang, t } = useI18n();
   return (
     <button
@@ -30,7 +38,7 @@ export function LangCapsule({ className, side }: { className: string; side: stri
       >
         EN
       </span>
-      <span className="h-3.5 w-px bg-border" />
+      <span className={line} />
       <span
         className={cn(
           "rounded-full",

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -56,6 +57,7 @@ const SAYS: Record<Problem, Key> = {
   tooMany: "staffTooMany",
   offline: "staffOffline",
   failed: "staffFailed",
+  demo: "staffDemoMail",
   ended: "staffEnded",
   noUsername: "usernameMissing",
   badUsername: "usernameWrong",
@@ -78,6 +80,7 @@ function StaffLoginPage() {
   const { t, tn } = useI18n();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { reason } = Route.useSearch();
   const [problem, setProblem] = useState<Problem | null>(reason ?? null);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -99,13 +102,13 @@ function StaffLoginPage() {
   useEffect(() => {
     if (!user || working.current) return;
     let left = false;
-    void staffHere().then(({ access }) => {
+    void staffHere(queryClient).then(({ access }) => {
       if (access === "granted" && !left) void goIn();
     });
     return () => {
       left = true;
     };
-  }, [user, goIn]);
+  }, [user, goIn, queryClient]);
 
   const forget = () => {
     setProblem(null);

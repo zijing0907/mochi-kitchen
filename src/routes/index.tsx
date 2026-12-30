@@ -158,7 +158,7 @@ function Home() {
             {t("scanToOrder", other)}
           </span>
           <span className="mt-1 text-[11px] text-muted-foreground">
-            {dining ? tn("backToTable", dining.table) : t("scanToOrderHint")}
+            {dining ? tn("backToTable", dining.tableNo) : t("scanToOrderHint")}
           </span>
         </button>
       </section>
@@ -237,7 +237,7 @@ function Home() {
         <div className="px-4 pb-6">
           {dining && (
             <p className="mb-2 rounded-xl bg-blush-soft px-3 py-2 text-xs leading-5 text-ink">
-              {tn("leaveForOnline", dining.table)}
+              {tn("leaveForOnline", dining.tableNo)}
             </p>
           )}
           <div className="relative grid grid-cols-2">

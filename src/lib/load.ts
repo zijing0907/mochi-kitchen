@@ -61,7 +61,7 @@ export function useLoad(query: Asked & { refetch: () => unknown }): Load {
   return useMemo(() => ({ state, stale, retry: () => void refetch() }), [state, stale, refetch]);
 }
 
-/** Things that are only useful together, as one: ready once all are, and trying again asks for the missing ones. */
+/** Things that are only useful together, as one: ready once all are, and trying again asks for what is missing or out of date. */
 export function together(...loads: readonly Load[]): Load {
   const worst = (["failed", "offline", "loading"] as const).find((state) =>
     loads.some((load) => load.state === state),
@@ -69,6 +69,6 @@ export function together(...loads: readonly Load[]): Load {
   return {
     state: worst ?? "ready",
     stale: loads.some((load) => load.stale),
-    retry: () => loads.forEach((load) => load.state === "failed" && load.retry()),
+    retry: () => loads.forEach((load) => (load.state === "failed" || load.stale) && load.retry()),
   };
 }

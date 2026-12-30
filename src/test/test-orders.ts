@@ -20,6 +20,9 @@ export const PLACES = {
   numbers: { lat: 5.2, lng: 103.1 },
   phone: { lat: 1.6, lng: 104.2 },
   link: { lat: 6.4, lng: 100.3 },
+  menu: { lat: 4.6, lng: 101.1 },
+  bell: { lat: 2.2, lng: 102.2 },
+  overview: { lat: 3.9, lng: 103.3 },
 };
 type Place = (typeof PLACES)["phone"];
 /** Noon tomorrow in Malaysia, so the tests pass whatever the time is now. */

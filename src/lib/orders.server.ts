@@ -1,8 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database, Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/supabase/types";
 
 import type { Cart } from "./cart";
 import { ADDRESS_LABELS, DELIVERY_PREFS } from "./delivery";
@@ -19,7 +18,6 @@ import {
 import {
   CANCEL_REASONS,
   PAYMENT_STATUSES,
-  ROLES,
   STATUSES,
   type Bill,
   type CancelResult,
@@ -30,7 +28,6 @@ import {
   type PayResult,
   type PickupDetails,
   type PlaceOrderResult,
-  type Role,
   type TableCheck,
 } from "./order-types";
 import { toMyMobile } from "./pickup";
@@ -157,7 +154,7 @@ type BillRow = Pick<
 export function toBill(row: BillRow): Bill {
   return {
     id: row.id,
-    tableNo: row.table_code,
+    table: row.table_code,
     paid: row.payment_status === "paid",
     accessExpiresAt: new Date(row.access_expires_at).getTime(),
     couponUsed: row.coupon_id !== null,
@@ -241,7 +238,8 @@ export const REFUSALS = [
 export async function saveOrder(input: {
   userId: string | null;
   guestToken: string | null;
-  tableNo: string | null;
+  /** The code in the table's QR link. */
+  table: string | null;
   cart: Cart;
   mode: "dinein";
   when: DeliveryWhen;
@@ -251,13 +249,13 @@ export async function saveOrder(input: {
   const priced = priceCart(input.cart, allDishes);
   if (!priced) return { ok: false, error: "invalid_cart" };
   if (priced.lines.length === 0 || priced.subtotal <= 0) return { ok: false, error: "empty_order" };
-  if (!toTable(input.tableNo)) return { ok: false, error: "table_not_available" };
+  if (!toTable(input.table)) return { ok: false, error: "table_not_available" };
 
   // The generated types mark every argument as required; the database function accepts null for these four.
   const { data: row, error } = await supabaseAdmin.rpc("place_order", {
     p_user_id: input.userId as string,
     p_guest_token: input.guestToken as string,
-    p_table_no: input.tableNo as string,
+    p_table_no: input.table as string,
     p_mode: input.mode,
     p_pickup_when: "asap",
     p_lines: pricedRewardLines(priced.lines),
@@ -412,7 +410,7 @@ export async function tableAccess(code: string): Promise<TableCheck> {
   const [found, settings] = await Promise.all([
     supabaseAdmin
       .from("cafe_tables")
-      .select("code")
+      .select("code, table_no, branch_id")
       .eq("code", table)
       .eq("active", true)
       .maybeSingle(),
@@ -423,7 +421,13 @@ export async function tableAccess(code: string): Promise<TableCheck> {
     throw new Error("Could not check the table");
   }
   if (!found.data) return { ok: false };
-  return { ok: true, table: found.data.code, minutes: settings.data?.dining_access_minutes ?? 180 };
+  return {
+    ok: true,
+    table: found.data.code,
+    tableNo: found.data.table_no,
+    branchId: found.data.branch_id,
+    minutes: settings.data?.dining_access_minutes ?? 180,
+  };
 }
 
 /**
@@ -508,9 +512,11 @@ export async function guestBills(token: string): Promise<GuestBill[]> {
     .order("id");
   if (rounds.error) throw unavailable(rounds.error);
   const orders = rounds.data.map(toOrder);
-  return bills.data
-    .map((bill) => ({ ...toBill(bill), rounds: billRounds(orders, bill.id) }))
-    .filter((bill) => bill.rounds.length > 0);
+  return bills.data.flatMap((bill) => {
+    const rounds = billRounds(orders, bill.id);
+    const tableNo = rounds[0]?.tableNo;
+    return tableNo ? [{ ...toBill(bill), tableNo, rounds }] : [];
+  });
 }
 
 /**
@@ -533,23 +539,4 @@ export async function linkBill(input: {
     return { ok: false, error: data };
   }
   return { ok: false, error: "failed" };
-}
-
-/** The caller's own roles, read as the caller (never with the admin client). */
-export async function callerRoles(
-  supabase: SupabaseClient<Database>,
-  userId: string,
-): Promise<Role[]> {
-  const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId);
-  if (error) {
-    console.error("callerRoles failed", error);
-    throw new Error("Could not check your role");
-  }
-  return ROLES.filter((r) => (data ?? []).some((row) => row.role === r));
-}
-
-export async function setOrderStatus(id: string, status: string): Promise<boolean> {
-  const { error } = await supabaseAdmin.from("orders").update({ status }).eq("id", id);
-  if (error) console.error("setOrderStatus failed", error);
-  return !error;
 }

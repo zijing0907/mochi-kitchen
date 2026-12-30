@@ -3,7 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
-  useMatch,
+  useMatches,
   useRouter,
   useLocation,
   HeadContent,
@@ -166,8 +166,11 @@ function RootComponent() {
   const closeSplash = useCallback(() => setSplash(false), []);
   const scroller = useRef<HTMLElement>(null);
 
-  // The staff sign-in has the whole screen. Everything else is the phone app in its frame.
-  const wide = useMatch({ from: "/staff/login", shouldThrow: false }) !== undefined;
+  // The café's own side has the whole screen. Everything else is the phone app in its frame.
+  const wide = useMatches({
+    select: (open) =>
+      open.some((m) => m.routeId === "/_authenticated" || m.routeId === "/staff/login"),
+  });
 
   // Each tab opens at its top, like switching pages in a phone app.
   useEffect(() => {

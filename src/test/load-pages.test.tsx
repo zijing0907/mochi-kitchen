@@ -2,6 +2,8 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Bill } from "@/lib/order-types";
+
 import {
   detailOf,
   fake,
@@ -79,9 +81,9 @@ const delivery = makeOrder({
     stageAt: Date.parse("2026-06-15T11:55:00+08:00"),
   },
 });
-const visit = {
+const visit: Bill = {
   id: "s1",
-  tableNo: "A01",
+  table: "A01",
   paid: false,
   accessExpiresAt: Date.parse("2026-06-15T13:00:00+08:00"),
   couponUsed: false,

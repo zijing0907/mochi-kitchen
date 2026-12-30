@@ -20,6 +20,11 @@
 @custom-variant beside (@media (min-width: 56rem) and (min-height: 30rem) and (orientation: landscape));
 @custom-variant low (@container form (max-height: 32rem));
 
+/* The staff pages' side menu, where it is wide enough for words next to its icons. */
+@custom-variant roomy (@container side (min-width: 11rem));
+/* A screen that shows a whole staff page at once, with lists that scroll inside it. */
+@custom-variant fits (@media (min-width: 48rem) and (min-height: 46rem));
+
 /*
  * Design system definition.
  *
@@ -41,7 +46,8 @@
  */
 
 @theme inline {
-  --font-sans: "Nunito", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-sans:
+    "Nunito", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --font-hand: "Patrick Hand", "ZCOOL KuaiLe", "Nunito", cursive;
   --color-blush: var(--blush);
   --color-blush-soft: var(--blush-soft);
@@ -49,6 +55,18 @@
   --color-sky-soft: var(--sky-soft);
   --color-stage: var(--stage);
   --color-ink: var(--ink);
+  --color-line: var(--line);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-alert: var(--alert);
+  --color-alert-soft: var(--alert-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-busy: var(--busy);
+  --color-busy-soft: var(--busy-soft);
+  --color-free: var(--free);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -97,6 +115,20 @@
   --background: oklch(0.977 0.028 96);
   --foreground: oklch(0.27 0.02 60);
   --ink: oklch(0.25 0.015 60);
+  /* Hairlines inside and around cards, and what is allowed, live or working. */
+  --line: oklch(0.93 0.008 90);
+  --good: oklch(0.47 0.13 142);
+  --good-soft: oklch(0.955 0.033 135);
+  /* What needs somebody now, what will soon, what is new, and what is simply going on. */
+  --alert: oklch(0.503 0.194 19);
+  --alert-soft: oklch(0.957 0.018 5);
+  --warn: oklch(0.481 0.099 72);
+  --warn-soft: oklch(0.967 0.037 92);
+  --info: oklch(0.377 0.123 258);
+  --info-soft: oklch(0.931 0.031 262);
+  --busy: oklch(0.395 0.041 39);
+  --busy-soft: oklch(0.925 0.009 63);
+  --free: oklch(0.5 0.134 141);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.27 0.02 60);
   --popover: var(--card);
@@ -138,21 +170,47 @@
 
 /* The café's own side: ivory paper, espresso ink, peach panels and terracotta for actions. */
 .staff {
-  --background: oklch(0.985 0.007 53);
-  --foreground: oklch(0.274 0.076 40);
+  --background: oklch(0.973 0.005 95);
+  --foreground: oklch(0.243 0.048 39);
   --ink: var(--foreground);
-  --card: oklch(0.992 0.003 68);
-  --primary: oklch(0.54 0.151 37);
-  --secondary: oklch(0.93 0.038 62);
-  --secondary-foreground: oklch(0.469 0.144 37);
-  --muted-foreground: oklch(0.52 0.038 57);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.536 0.141 39);
+  --secondary: oklch(0.928 0.036 51);
+  --secondary-foreground: oklch(0.454 0.116 40);
+  --muted-foreground: oklch(0.49 0.02 41);
   --border: oklch(0.632 0.033 56);
   --ring: var(--primary);
   --blush: oklch(0.808 0.103 35);
+  --line: oklch(0.905 0.008 74);
+  --muted: oklch(0.948 0.009 78);
+  --accent: var(--secondary);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.503 0.194 19);
+  --good: oklch(0.411 0.116 141);
+  --good-soft: oklch(0.939 0.047 138);
+  --sidebar: oklch(0.243 0.048 39);
+  --sidebar-foreground: oklch(0.985 0.007 53);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.367 0.053 39);
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-ring: oklch(0.86 0.07 50);
 }
 
 .dark {
   color-scheme: dark;
+  --line: oklch(1 0 0 / 10%);
+  --good: oklch(0.8 0.15 142);
+  --good-soft: oklch(0.3 0.05 142);
+  --alert: oklch(0.75 0.15 18);
+  --alert-soft: oklch(0.3 0.06 18);
+  --warn: oklch(0.83 0.12 80);
+  --warn-soft: oklch(0.32 0.05 80);
+  --info: oklch(0.8 0.1 258);
+  --info-soft: oklch(0.3 0.06 258);
+  --busy: oklch(0.8 0.02 45);
+  --busy-soft: oklch(0.32 0.015 45);
+  --free: oklch(0.8 0.15 142);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);

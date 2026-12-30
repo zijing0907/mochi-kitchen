@@ -53,15 +53,15 @@ function Reorder({
   const { startOrder } = useOrderStart();
   const lineText = useLineText();
   const quote = useQuoter();
-  const { cart, dining, branch, deliveryTo, refillCart } = useStore();
+  const { cart, dining, tableBranch, branch, deliveryTo, refillCart } = useStore();
   const [mode, setMode] = useState<OnlineMode>(from === "delivery" ? "delivery" : "pickup");
   const [replace, setReplace] = useState(false);
   const [accepted, setAccepted] = useState<string[]>([]);
 
-  // At a table the new order is for that table; otherwise for the store that would make it.
+  // The store that would make it: at a table, the one it is at.
   const deliveryQuote = quote(deliveryTo);
   const store = dining
-    ? null
+    ? tableBranch
     : mode === "pickup"
       ? branch
       : deliveryQuote?.ok
@@ -101,7 +101,7 @@ function Reorder({
         <p className="text-xs font-bold">{t("reorderHow")}</p>
         {dining ? (
           <p className="mt-1 text-xs text-muted-foreground" data-testid="reorder-table">
-            {t("reorderAtTable")} · {tn("table", dining.table)}
+            {t("reorderAtTable")} · {tn("table", dining.tableNo)}
           </p>
         ) : (
           <>
