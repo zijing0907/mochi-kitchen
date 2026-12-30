@@ -100,7 +100,7 @@ export function PageTitle({
   return (
     <header className="flex min-h-[4.4rem] shrink-0 items-center justify-between gap-4 py-3">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-        <h1 className="min-w-0 truncate text-[1.6rem] leading-tight font-extrabold tracking-tight md:text-[1.85rem]">
+        <h1 className="min-w-0 text-[1.6rem] leading-tight font-extrabold tracking-tight text-balance md:text-[1.85rem]">
           {title}
         </h1>
         {note && <p className="text-muted-foreground max-md:text-sm">{note}</p>}

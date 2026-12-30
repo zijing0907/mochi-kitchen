@@ -142,7 +142,8 @@ function guestsAt({ table, rounds }: WatchedTable) {
     .filter(({ order }) => !billed.has(order.id))
     .map((open) => ({
       id: open.order.id,
-      guest: open.order.guest,
+      // The kitchen, which is not told, has nothing to do with the tables.
+      guest: open.order.desk?.guest ?? true,
       count: 1,
       open,
       orderId: open.order.id,

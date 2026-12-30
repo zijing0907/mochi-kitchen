@@ -16,7 +16,12 @@ const box =
 
 /** These open without a button of their own, so what had the focus before has to be given it back. */
 export function useFocusBack() {
-  const [before] = useState(() => document.activeElement);
+  const [before] = useState(() => {
+    const focused = document.activeElement;
+    // What a menu offers goes away with it, but the button that opened it stays.
+    const button = focused?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
+    return button ? document.getElementById(button) : focused;
+  });
   return (event: Event) => {
     event.preventDefault();
     if (before instanceof HTMLElement) before.focus();

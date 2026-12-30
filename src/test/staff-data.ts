@@ -38,10 +38,11 @@ export const makeOrder = (over: Partial<OrderDetails> = {}): OrderDetails => {
     pickupNo: "P001",
     remarks: null,
     lines,
-    guest: true,
     desk: {
       total: 44,
       payment: "paid",
+      billPaid: null,
+      guest: true,
       customerName: "Gina Guest",
       customerPhone: "+60123456789",
       address: null,
@@ -57,7 +58,6 @@ export const makeOrder = (over: Partial<OrderDetails> = {}): OrderDetails => {
       total: 44,
       prices: Object.fromEntries(lines.map(({ key }) => [key, 22])),
       method: "tng",
-      billPaid: null,
     },
     ...over,
   };
@@ -86,8 +86,14 @@ export const makeRound = (table: StaffTable, over: Partial<OrderDetails> = {}): 
     collectAt: null,
     pickupNo: null,
     isNew: over.isNew ?? (status === "preparing" && !over.startedAt),
-    desk: over.desk ?? { ...desk!, payment: "offline", customerName: null, customerPhone: null },
-    money: over.money ?? { ...money!, method: null, billPaid: false },
+    desk: over.desk ?? {
+      ...desk!,
+      payment: "offline",
+      billPaid: false,
+      customerName: null,
+      customerPhone: null,
+    },
+    money: over.money ?? { ...money!, method: null },
   };
 };
 export const makeDelivery = (over: Partial<OrderDetails> = {}): OrderDetails =>

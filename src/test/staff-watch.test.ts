@@ -1,18 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nextStep, roleCan, type OrderDetails, type StaffRole } from "@/lib/staff";
+import {
+  compareRoles,
+  nextStep,
+  PERMISSIONS,
+  roleCan,
+  roleMay,
+  type OrderDetails,
+  type StaffRole,
+} from "@/lib/staff";
 import {
   countTables,
+  isShown,
   LIMITS,
   needsSomebody,
   paceOf,
   readShown,
+  type Stage,
   stateOf,
   summarise,
   watch,
-  watchTable,
-  type Stage,
   type Watched,
+  watchTable,
 } from "@/lib/staff-watch";
 
 import { ago, asOpen, makeDelivery, makeOrder, makeRound, makeTable, sits } from "./staff-data";
@@ -181,20 +190,21 @@ describe("the four numbers", () => {
       makeDelivery({ status: "preparing", startedAt: ago(1) }),
       makeDelivery({ status: "ready", readyAt: ago(1) }),
     ];
-    const { new: fresh, preparing, ready } = summarise(watchAll(orders));
+    const watched = watchAll(orders);
+    const { new: fresh, preparing, ready } = summarise(watched);
     expect([fresh.count, preparing.count, ready.count]).toEqual([3, 3, 3]);
     // What the bell counts is what the card counts.
     expect(fresh.count).toBe(orders.filter(({ isNew }) => isNew).length);
     expect(ready).toEqual({ count: 3, pickup: 1, dinein: 1 });
-    expect(orders.filter((order) => stateOf(order) === "new").every(({ isNew }) => isNew)).toBe(
+    expect(watched.filter((one) => stateOf(one) === "new").every(({ order }) => order.isNew)).toBe(
       true,
     );
   });
 
-  it("say how long the oldest new order waits, but not one that is for later", () => {
+  it("say how long the oldest new order waits, and keep those for later apart", () => {
     const later = makeOrder({ when: "scheduled", collectAt: ago(-300), since: ago(600) });
     expect(summarise(watchAll([later])).new).toEqual({
-      count: 1,
+      count: 0,
       oldest: null,
       late: false,
       later: 1,
@@ -204,7 +214,26 @@ describe("the four numbers", () => {
       makeRound(table, { since: ago(3) }),
       makeRound(table, { since: ago(8) }),
     ];
-    expect(summarise(watchAll(orders)).new).toEqual({ count: 3, oldest: 8, late: true, later: 1 });
+    expect(summarise(watchAll(orders)).new).toEqual({ count: 2, oldest: 8, late: true, later: 1 });
+  });
+
+  it("have a booked order among the new ones from the minute it is to be started on", () => {
+    const booked = (collectAt: number) => makeOrder({ when: "scheduled", collectAt });
+    const [early, due, started] = [
+      booked(ago(-PREP - 1)),
+      booked(ago(-PREP)),
+      makeOrder({
+        when: "scheduled",
+        collectAt: ago(-300),
+        status: "preparing",
+        startedAt: ago(1),
+      }),
+    ].map((order) => watchAll([order])[0]!);
+    expect([early!, due!, started!].map(stateOf)).toEqual(["scheduled", "new", "preparing"]);
+    // Without a state a page shows all there is to do now.
+    expect([early!, due!, started!].map((one) => isShown(one, {}))).toEqual([false, true, true]);
+    expect(isShown(early!, { state: "scheduled" })).toBe(true);
+    expect(isShown(early!, { state: "scheduled", show: "delivery" })).toBe(false);
   });
 
   it("say how many of those being made are overdue", () => {
@@ -286,6 +315,29 @@ describe("what staff do next", () => {
     for (const role of ["cashier", "manager", "admin"] as const)
       expect(steps(role, order)).toBe(desk);
     expect(steps("kitchen", order)).toBe(kitchen);
+  });
+});
+
+describe("what the team page says about a role", () => {
+  it.each([
+    [null, []],
+    ["kitchen", ["kitchen"]],
+    // Whoever takes orders at the desk may start them there as well.
+    ["cashier", ["orders", "kitchen", "payments", "tables", "support"]],
+    ["manager", PERMISSIONS],
+    ["admin", PERMISSIONS],
+  ] as const)("%s", (role, may) => {
+    expect(PERMISSIONS.filter((permission) => roleMay(role, permission))).toEqual(may);
+  });
+
+  it("is compared with another role, permission by permission", () => {
+    const differ = (now: StaffRole | null, then: StaffRole | null) =>
+      compareRoles(now, then).flatMap((one) => (one.now === one.then ? [] : [one.permission]));
+    expect(compareRoles("cashier", null).map((one) => one.permission)).toEqual(PERMISSIONS);
+    expect(differ("cashier", "kitchen")).toEqual(["orders", "payments", "tables", "support"]);
+    expect(differ("cashier", "manager")).toEqual(["refunds", "reports", "team"]);
+    expect(differ("manager", "admin")).toEqual([]);
+    expect(differ(null, "kitchen")).toEqual(["kitchen"]);
   });
 });
 

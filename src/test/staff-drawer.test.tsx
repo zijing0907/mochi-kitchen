@@ -78,7 +78,6 @@ const money = {
   total: 40,
   prices: { l: 14, c: 12 },
   method: null,
-  billPaid: false,
 } as const;
 
 describe("a round at a table", () => {
@@ -283,17 +282,18 @@ describe("a pickup", () => {
     setOrders(
       pickup({ status: "scheduled", when: "scheduled", readyAt: null, collectAt: ago(-120) }),
     );
-    await open(STAFF);
-    await openFrom("P052");
+    await open("/staff/orders?state=scheduled");
+    fireEvent.click(within(screen.getByTestId("staff-order")).getByRole("link"));
+    await settle();
     expect(inside().getByTestId("order-state")).toHaveTextContent("Scheduled");
     expect(inside().getByTestId("order-pace")).toHaveTextContent("Start 1:45 PM");
     await press("Start preparing");
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Start Pickup P052 now?");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Start preparing Pickup P052 now?");
   });
 
   it("that is finished only says how it ended", async () => {
     setOrders(pickup({ status: "done", completedAt: ago(1) }));
-    await open("/staff/orders");
+    await open("/staff/orders?state=history");
     fireEvent.click(within(screen.getByTestId("staff-order")).getByRole("link"));
     await settle();
     expect(inside().getByTestId("order-pace")).toHaveTextContent("Completed 11:59 AM");

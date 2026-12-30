@@ -16,12 +16,11 @@ export function StatusPill({ status, small = false }: { status: EntryStatus; sma
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center rounded-full font-semibold whitespace-nowrap",
-        small ? "h-6 px-2.5 text-xs" : "h-9 gap-2.5 px-3.5 text-[1.05rem]",
+        "flex shrink-0 items-center rounded-full font-bold whitespace-nowrap",
+        small ? "h-6 px-2.5 text-xs" : "h-7.5 px-3.5 text-[0.95rem]",
         LOOK[status],
       )}
     >
-      {!small && <span aria-hidden="true" className="size-2.5 rounded-full bg-current" />}
       {t(STATUS_LABEL[status])}
     </span>
   );

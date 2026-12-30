@@ -36,6 +36,20 @@ export function useBranchLabel(): (branchId: string | null) => string {
   );
 }
 
+/** A day in Malaysia, "18 Jun". */
+export function useDate(): (at: number) => string {
+  const { lang } = useI18n();
+  return useCallback(
+    (at) =>
+      new Date(at).toLocaleDateString(lang === "zh" ? "zh-CN" : "en-MY", {
+        timeZone: MYT,
+        day: "numeric",
+        month: "short",
+      }),
+    [lang],
+  );
+}
+
 /** A time as the staff pages' clock shows it: "12:34 PM", in Malaysia. */
 export function useClock(): (at: number) => string {
   const { lang } = useI18n();
@@ -97,9 +111,10 @@ export function useModeLabel(): (mode: Mode) => string {
 type Named = Pick<StaffOrder, "mode" | "tableNo" | "pickupNo" | "orderNo" | "branchId">;
 /**
  * What an order is called at the branch: "Table A03", "Pickup P052" or "Delivery #0048". Among those of
- * the whole café it also says at which branch, because each may have an A03 and a P052.
+ * the whole café it also says at which branch, because each may have an A03 and a P052; `short` leaves
+ * that out, for where it has a place of its own.
  */
-export function useOrderName(): (order: Named) => string {
+export function useOrderName(short = false): (order: Named) => string {
   const { tn } = useI18n();
   const modeLabel = useModeLabel();
   const branchLabel = useBranchLabel();
@@ -109,9 +124,9 @@ export function useOrderName(): (order: Named) => string {
       const name = tableNo
         ? tn("table", tableNo)
         : `${modeLabel(mode)} ${pickupNo ?? `#${orderNo.slice(orderNo.lastIndexOf("-") + 1)}`}`;
-      return here === null && branchId ? `${name} · ${branchLabel(branchId)}` : name;
+      return !short && here === null && branchId ? `${name} · ${branchLabel(branchId)}` : name;
     },
-    [tn, modeLabel, branchLabel, here],
+    [tn, modeLabel, branchLabel, here, short],
   );
 }
 

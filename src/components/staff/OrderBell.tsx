@@ -6,8 +6,9 @@ import { LoadNote } from "@/components/LoadNote";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/lib/i18n";
 import { useLoad } from "@/lib/load";
-import { useOpenOrders } from "@/lib/staff-desk";
 import { useClock, useOrderName } from "@/lib/staff-label";
+import { stateOf } from "@/lib/staff-watch";
+import { useWatch } from "@/lib/use-watch";
 import { cn } from "@/lib/utils";
 
 import { OrderLink } from "./OrderLink";
@@ -15,15 +16,19 @@ import { menu, quietButton } from "./styles";
 
 const SHOWN = 5;
 
-/** The orders nobody has started on yet, whichever page is open: one entry each, also for every round at a table. */
+/**
+ * The orders somebody has to start on, whichever page is open, most pressing first: one entry each, also
+ * for every round at a table. The same ones are under "New" on the orders page.
+ */
 export function OrderBell() {
   const { t, tn } = useI18n();
   const orderName = useOrderName();
   const clock = useClock();
-  const query = useOpenOrders();
+  const { query, watched } = useWatch();
   const load = useLoad(query);
   const [open, setOpen] = useState(false);
-  const waiting = query.data?.orders.filter((o) => o.isNew) ?? [];
+  const waiting = watched?.filter((one) => stateOf(one) === "new") ?? [];
+  const later = watched?.filter((one) => stateOf(one) === "scheduled").length ?? 0;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -47,7 +52,7 @@ export function OrderBell() {
           <p className="py-4 text-sm text-muted-foreground">{t("noNewOrders")}</p>
         )}
         <ul className="mt-1 divide-y divide-line">
-          {waiting.slice(0, SHOWN).map((o) => (
+          {waiting.slice(0, SHOWN).map(({ order: o }) => (
             <li key={o.id}>
               <OrderLink
                 id={o.id}
@@ -71,6 +76,16 @@ export function OrderBell() {
             className="mt-1 flex h-11 items-center justify-center rounded-xl bg-secondary font-bold text-secondary-foreground outline-hidden hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring"
           >
             {tn("viewAll", waiting.length)}
+          </Link>
+        )}
+        {later > 0 && (
+          <Link
+            to="/staff/orders"
+            search={{ state: "scheduled" }}
+            onClick={() => setOpen(false)}
+            className={cn(quietButton, "mt-1 justify-center text-sm text-muted-foreground")}
+          >
+            {tn("laterCount", later)}
           </Link>
         )}
       </PopoverContent>

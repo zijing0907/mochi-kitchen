@@ -1,9 +1,38 @@
 import { ChevronDown, Lock, Store } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { field, fieldLabel } from "./styles";
+
+/** A field under its name. `hint` says something about it at the other end of that line. */
+function Named({
+  id,
+  label,
+  hint,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <label htmlFor={id} className={fieldLabel}>
+          {label}
+        </label>
+        {hint && (
+          <span id={`${id}-hint`} className="text-[0.92rem] tracking-tight text-muted-foreground">
+            {hint}
+          </span>
+        )}
+      </div>
+      <div className="relative mt-1.5">{children}</div>
+    </div>
+  );
+}
 
 /** A list to pick one from. Tablets and phones open their own, large one. */
 export function SelectField({
@@ -12,6 +41,7 @@ export function SelectField({
   placeholder,
   options,
   onChange,
+  marked = false,
   ...own
 }: {
   label: string;
@@ -20,38 +50,40 @@ export function SelectField({
   placeholder: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
+  /** Something else is picked than what is saved. */
+  marked?: boolean;
   disabled?: boolean;
   "aria-invalid"?: boolean;
 }) {
+  const id = useId();
   return (
-    <label className="block min-w-0">
-      <span className={fieldLabel}>{label}</span>
-      <span className="relative mt-1.5 block">
-        <select
-          {...own}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className={cn(
-            field,
-            "cursor-pointer appearance-none truncate bg-card pr-11 pl-4 disabled:cursor-default disabled:bg-muted disabled:text-muted-foreground",
-            !value && "text-muted-foreground",
-          )}
-        >
-          <option value="" disabled hidden>
-            {placeholder}
+    <Named id={id} label={label}>
+      <select
+        {...own}
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={cn(
+          field,
+          "cursor-pointer appearance-none truncate bg-card pr-11 pl-4 disabled:cursor-default disabled:bg-muted disabled:text-muted-foreground",
+          !value && "text-muted-foreground",
+          marked && "border-primary",
+        )}
+      >
+        <option value="" disabled hidden>
+          {placeholder}
+        </option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
           </option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-3.5 size-5 -translate-y-1/2"
-        />
-      </span>
-    </label>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3.5 size-5 -translate-y-1/2"
+      />
+    </Named>
   );
 }
 
@@ -59,17 +91,20 @@ export function SelectField({
 export function LockedField({
   label,
   value,
+  hint,
   icon = false,
 }: {
   label: string;
   value: string;
+  /** Who decides it. */
+  hint?: string | undefined;
   /** With the sign of a branch. */
   icon?: boolean;
 }) {
+  const id = useId();
   return (
-    <label className="block min-w-0">
-      <span className={fieldLabel}>{label}</span>
-      <span className="relative mt-1.5 block text-muted-foreground">
+    <Named id={id} label={label} hint={hint}>
+      <div className="text-muted-foreground">
         {icon && (
           <Store
             aria-hidden="true"
@@ -78,7 +113,9 @@ export function LockedField({
           />
         )}
         <input
+          id={id}
           readOnly
+          aria-describedby={hint && `${id}-hint`}
           value={value}
           className={cn(field, "truncate bg-muted pr-11", icon ? "pl-12.5" : "pl-4")}
         />
@@ -87,14 +124,14 @@ export function LockedField({
           strokeWidth={1.75}
           className="absolute top-1/2 right-3.5 size-5 -translate-y-1/2"
         />
-      </span>
-    </label>
+      </div>
+    </Named>
   );
 }
 
 /** Side by side where there is room for both. */
 export const Fields = ({ children }: { children: ReactNode }) => (
   <div className="@container shrink-0">
-    <div className="grid gap-x-5 gap-y-3 @md:grid-cols-2">{children}</div>
+    <div className="grid items-end gap-x-4 gap-y-3 @md:grid-cols-2">{children}</div>
   </div>
 );

@@ -5,12 +5,15 @@ import { toOrder } from "./orders.server";
 import {
   isOpen,
   OPEN_STATUSES,
+  PAST_STATUSES,
   type CustomerBill,
   type OpenOrder,
   type OpenOrders,
   type OrderDetails,
+  type PastOrders,
   type Permission,
   type StaffTable,
+  type Wanted,
 } from "./staff";
 import {
   isNew,
@@ -19,8 +22,9 @@ import {
   type StaffOrderRow,
 } from "./staff-orders.server";
 
-// What the overview shows. Every read first asks the database what this person may do at that branch
-// right now, and then takes only what belongs to it. (null) is the whole café, which only admins have.
+// What the overview and the orders page show. Every read first asks the database what this person may do
+// at that branch right now, and then takes only what belongs to it. (null) is the whole café, which only
+// admins have.
 
 async function may(
   actor: string,
@@ -72,7 +76,7 @@ const branchOf = (row: Row) => row.branch_id ?? row.dining_sessions?.cafe_tables
 function toOpenOrder(row: Row, atDesk: boolean): OpenOrder {
   const visit = row.dining_sessions;
   return {
-    ...toStaffOrder(row, atDesk),
+    ...toStaffOrder(row, atDesk, visit && visit.payment_status === "paid"),
     branchId: branchOf(row),
     tableId: visit?.table_id ?? null,
     round: visit ? visit.orders.sort(byTime).findIndex(({ id }) => id === row.id) + 1 : null,
@@ -125,6 +129,63 @@ export async function readOpenOrders(
   return { at: Date.now(), orders: orders.sort((a, b) => b.placedAt - a.placedAt) };
 }
 
+/** The same as `goesBy`: the order's own number, its pickup number or its table. */
+const byNumber = (number: string) =>
+  [
+    `order_no.like.${number}*`,
+    `order_no.like.*-*${number}*`,
+    `pickup_no.like.*${number}*`,
+    `table_no.like.*${number}*`,
+  ].join();
+
+/**
+ * What the branch has nothing left to do for, for the desk: the kitchen is done with those. What changed
+ * last comes first, unless the oldest are wanted first.
+ */
+export async function readPastOrders(
+  actor: string,
+  branchId: string | null,
+  { show, number, oldestFirst, limit }: Wanted,
+): Promise<PastOrders | null> {
+  if (!(await may(actor, branchId, "orders"))) return null;
+  // Nothing goes by a number that cannot be one.
+  if (number === "") return { orders: [], more: false };
+  const past = (columns: typeof ANYWHERE | typeof AT_ITS_TABLES) => {
+    let orders = supabaseAdmin
+      .from("orders")
+      .select(columns as typeof ANYWHERE)
+      .in("status", PAST_STATUSES);
+    if (show) orders = orders.eq("mode", show);
+    if (number) orders = orders.or(byNumber(number));
+    return orders
+      .order("status_changed_at", { ascending: oldestFirst })
+      .order("id")
+      .limit(limit + 1);
+  };
+  const answers = await Promise.all(
+    branchId
+      ? [
+          past(ANYWHERE).eq("branch_id", branchId),
+          past(AT_ITS_TABLES)
+            .is("branch_id", null)
+            .eq("dining_sessions.cafe_tables.branch_id", branchId),
+        ]
+      : [past(ANYWHERE)],
+  );
+  const rows = answers.flatMap(({ data, error }): Row[] => {
+    if (!error) return data;
+    console.error("Reading the order history failed", error);
+    throw new Error("Could not load orders");
+  });
+  const orders = rows.map((row) => ({
+    ...toOpenOrder(row, true),
+    changedAt: Date.parse(row.status_changed_at),
+  }));
+  const way = oldestFirst ? 1 : -1;
+  orders.sort((a, b) => way * (a.changedAt - b.changedAt) || a.id.localeCompare(b.id));
+  return { orders: orders.slice(0, limit), more: orders.length > limit };
+}
+
 /** One order, if it is at that branch. */
 async function readRow(branchId: string | null, orderId: string): Promise<Row | null> {
   const { data, error } = await supabaseAdmin
@@ -164,7 +225,6 @@ export async function readOrder(
   const row = role && (await readRow(branchId, orderId));
   if (!row || (!role.desk && !isOpen(row))) return null;
   const order = toOrder(row);
-  const visit = row.dining_sessions;
   return {
     ...toOpenOrder(row, role.desk),
     completedAt: order.completedAt,
@@ -178,7 +238,6 @@ export async function readOrder(
           deliveryFee: order.deliveryFee,
           total: order.total,
           method: order.paymentMethod,
-          billPaid: visit && visit.payment_status === "paid",
         }
       : null,
   };

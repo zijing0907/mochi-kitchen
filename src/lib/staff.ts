@@ -1,7 +1,8 @@
 import type { AddressFields, DeliveryPref } from "./delivery";
 import type { PaymentMethod } from "./menu";
-import type { Order } from "./order-types";
+import { STATUSES, type Order } from "./order-types";
 import type { OrderLine } from "./pricing";
+import type { ShownMode } from "./staff-watch";
 
 /** What someone may do at a branch, in the order the pages show it. */
 export const PERMISSIONS = [
@@ -31,6 +32,21 @@ export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
 };
 export const roleCan = (role: StaffRole | null, permission: Permission): boolean =>
   role !== null && ROLE_PERMISSIONS[role].includes(permission);
+
+/**
+ * The same in the words of the team page, where "kitchen" is called "Start preparing". Whoever manages
+ * orders may do that too (`staff_move_order`), so there either permission is enough.
+ */
+export const roleMay = (role: StaffRole | null, permission: Permission): boolean =>
+  roleCan(role, permission) || (permission === "kitchen" && roleCan(role, "orders"));
+
+/** Every permission as it is with one role, and as it will be with another. */
+export const compareRoles = (now: StaffRole | null, then: StaffRole | null) =>
+  PERMISSIONS.map((permission) => ({
+    permission,
+    now: roleMay(now, permission),
+    then: roleMay(then, permission),
+  }));
 
 export type Place = { branchId: string; role: BranchRole };
 
@@ -75,11 +91,13 @@ export type StaffOrder = Pick<
   /** How long it may take to make, when that was settled with the order. Otherwise the branch's usual time counts. */
   prepMinutes: number | null;
   lines: Omit<OrderLine, "unitPrice">[];
-  /** Placed without an account. */
-  guest: boolean;
-  /** Money and how to reach the customer: null for the kitchen, which needs neither. */
+  /** Money and who the customer is: null for the kitchen, which needs neither. */
   desk:
     | (Pick<Order, "total" | "payment" | "customerName" | "customerPhone"> & {
+        /** For a round at a table: whether that customer's bill is paid. Nothing is paid for online there. */
+        billPaid: boolean | null;
+        /** Placed without an account. */
+        guest: boolean;
         address: AddressFields | null;
         pref: DeliveryPref | null;
       })
@@ -102,6 +120,29 @@ export type OpenOrder = StaffOrder & {
 /** All of them, and what time it was at the server: the tablet's own clock can be wrong. */
 export type OpenOrders = { at: number; orders: OpenOrder[] };
 
+/** Everything else that was paid for or cancelled: it is over, or a rider has it. */
+export const PAST_STATUSES = STATUSES.filter(
+  (status) => status !== "awaiting_payment" && !isOpen({ status }),
+);
+/** An order that its branch has nothing left to do for. */
+export type PastOrder = OpenOrder & {
+  /** When it got to where it is now: served, collected, cancelled, on its way. */
+  changedAt: number;
+};
+/** The first of them, and whether there are more. */
+export type PastOrders = { orders: PastOrder[]; more: boolean };
+/** Which ones somebody wants to see. */
+export type Wanted = {
+  show: ShownMode | null;
+  /** The number they go by, as `toNumber` reads it; null for any. */
+  number: string | null;
+  oldestFirst: boolean;
+  limit: number;
+};
+/** They are shown a part at a time, up to this many. Older ones are found by their number. */
+export const PAST_STEP = 30;
+export const PAST_MAX = 300;
+
 /** One order with everything its details show. */
 export type OrderDetails = OpenOrder & {
   completedAt: number | null;
@@ -113,8 +154,6 @@ export type OrderDetails = OpenOrder & {
         /** What one of each cost when it was ordered, by the line's key. */
         prices: Record<string, number>;
         method: PaymentMethod | null;
-        /** For a round at a table: whether that customer's bill is paid. */
-        billPaid: boolean | null;
       })
     | null;
 };
