@@ -1,16 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useI18n, type Key } from "@/lib/i18n";
 import { STAFF_ROLES, type StaffRole } from "@/lib/staff";
@@ -18,9 +10,10 @@ import { useDesk } from "@/lib/staff-desk";
 import { useBranchLabel, useDate, useRoleLabel } from "@/lib/staff-label";
 import { cn } from "@/lib/utils";
 
+import { FilterChoice, FilterMenu, SearchBox } from "./ListTools";
 import { StaffAvatar } from "./StaffAvatar";
 import { StatusPill } from "./StatusPill";
-import { card, field, menu, menuItem, quietButton, textButton } from "./styles";
+import { card, textButton } from "./styles";
 import { TabButton } from "./TabButton";
 import {
   inAddress,
@@ -36,7 +29,6 @@ import {
   type TeamTab,
 } from "./team-entries";
 
-const ANY = "any";
 const TAB_NAMES: Record<TeamTab, Key> = { members: "tabMembers", invitations: "tabInvitations" };
 
 /** Everyone on the team, and everyone who is invited to it. What was searched for stays while people are opened. */
@@ -90,28 +82,12 @@ export function TeamList({
           ))}
         </div>
         <div className="mt-3.5 flex gap-2.5">
-          <label className="relative min-w-0 flex-1">
-            <span className="sr-only">{t("searchStaff")}</span>
-            <Search
-              aria-hidden="true"
-              className="absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground @max-[17.5rem]:hidden"
-            />
-            <input
-              type="search"
-              value={filter.text}
-              onChange={(event) => setFilter({ ...filter, text: event.target.value })}
-              placeholder={t("searchStaff")}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="search"
-              className={cn(
-                field,
-                "border-border bg-card pr-2 pl-10.5 text-base placeholder:text-muted-foreground @max-[17.5rem]:pl-3",
-              )}
-            />
-          </label>
-          <FilterMenu filter={filter} tab={tab} onChange={setFilter} />
+          <SearchBox
+            label={t("searchStaff")}
+            value={filter.text}
+            onChange={(text) => setFilter({ ...filter, text })}
+          />
+          <TeamFilter filter={filter} tab={tab} onChange={setFilter} />
         </div>
       </div>
       {shown.length === 0 ? (
@@ -201,7 +177,7 @@ function Row({ entry, selected }: { entry: Entry; selected: boolean }) {
 }
 
 /** By role and status; the search field next to it is for names and addresses. */
-function FilterMenu({
+function TeamFilter({
   filter,
   tab,
   onChange,
@@ -213,64 +189,23 @@ function FilterMenu({
   const { t } = useI18n();
   const roleLabel = useRoleLabel();
   const status = filter.status[tab];
-  const on = filter.role !== null || status !== null;
-  const item = cn(menuItem, "pl-9");
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={t("filterStaff")}
-        data-on={on || undefined}
-        className={cn(
-          quietButton,
-          "relative h-11.5 w-11.5 shrink-0 justify-center border border-border bg-card data-on:border-primary data-on:bg-secondary",
-        )}
-      >
-        <SlidersHorizontal aria-hidden="true" className="size-5" />
-        {on && (
-          <span className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-card bg-primary" />
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className={cn(menu, "max-h-(--radix-dropdown-menu-content-available-height) min-w-56")}
-      >
-        <DropdownMenuLabel className="px-3">{t("role")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={filter.role ?? ANY}
-          onValueChange={(role) =>
-            onChange({ ...filter, role: role === ANY ? null : (role as StaffRole) })
-          }
-        >
-          <DropdownMenuRadioItem value={ANY} className={item}>
-            {t("allRoles")}
-          </DropdownMenuRadioItem>
-          {STAFF_ROLES.map((role) => (
-            <DropdownMenuRadioItem key={role} value={role} className={item}>
-              {roleLabel(role)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator className="mx-1 bg-line" />
-        <DropdownMenuLabel className="px-3">{t("accountStatus")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={status ?? ANY}
-          onValueChange={(next) =>
-            onChange({
-              ...filter,
-              status: { ...filter.status, [tab]: next === ANY ? null : (next as EntryStatus) },
-            })
-          }
-        >
-          <DropdownMenuRadioItem value={ANY} className={item}>
-            {t("anyStatus")}
-          </DropdownMenuRadioItem>
-          {TAB_STATUSES[tab].map((one) => (
-            <DropdownMenuRadioItem key={one} value={one} className={item}>
-              {t(STATUS_LABEL[one])}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <FilterMenu label={t("filterStaff")} on={filter.role !== null || status !== null}>
+      <FilterChoice<StaffRole>
+        title={t("role")}
+        any={t("allRoles")}
+        value={filter.role}
+        options={STAFF_ROLES.map((role) => ({ value: role, label: roleLabel(role) }))}
+        onChange={(role) => onChange({ ...filter, role })}
+      />
+      <DropdownMenuSeparator className="mx-1 bg-line" />
+      <FilterChoice<EntryStatus>
+        title={t("accountStatus")}
+        any={t("anyStatus")}
+        value={status}
+        options={TAB_STATUSES[tab].map((one) => ({ value: one, label: t(STATUS_LABEL[one]) }))}
+        onChange={(next) => onChange({ ...filter, status: { ...filter.status, [tab]: next } })}
+      />
+    </FilterMenu>
   );
 }

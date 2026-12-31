@@ -12,9 +12,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * The staff sign-in shows the café picture `above` the form where there is room for both, and
- * `beside` it on a landscape tablet or desktop. `low` is the little room an on-screen keyboard
- * leaves: only what it takes to sign in stays.
+ * The staff sign-in and a locked shared tablet show the café picture `above` the form where there is
+ * room for both, and `beside` it on a landscape tablet or desktop. `low` is the little room an
+ * on-screen keyboard leaves: only what it takes to sign in stays.
  */
 @custom-variant above (@container page (min-width: 40rem) and (min-height: 50rem));
 @custom-variant beside (@media (min-width: 56rem) and (min-height: 30rem) and (orientation: landscape));

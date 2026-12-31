@@ -169,7 +169,7 @@ function RootComponent() {
   // The café's own side has the whole screen. Everything else is the phone app in its frame.
   const wide = useMatches({
     select: (open) =>
-      open.some((m) => m.routeId === "/_authenticated" || m.routeId === "/staff/login"),
+      open.some((m) => m.routeId === "/_authenticated" || m.routeId.startsWith("/staff/")),
   });
 
   // Each tab opens at its top, like switching pages in a phone app.

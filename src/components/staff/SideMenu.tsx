@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { LayoutGrid, ReceiptText, Users, type LucideIcon } from "lucide-react";
+import { LayoutGrid, ReceiptText, Tablet, Users, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { MochiBear } from "@/components/CafeBrand";
@@ -18,6 +18,7 @@ const PARTS: readonly {
   { label: "overview", icon: LayoutGrid, needs: ["orders", "kitchen"], to: "/staff" },
   { label: "tabOrders", icon: ReceiptText, needs: ["orders", "kitchen"], to: "/staff/orders" },
   { label: "team", icon: Users, needs: ["team"], to: "/staff/team" },
+  { label: "devices", icon: Tablet, needs: ["team"], to: "/staff/devices" },
 ];
 
 /** What is in the menu: the icon above its word, or in front of it where there is room. */

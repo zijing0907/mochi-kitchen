@@ -41,3 +41,28 @@ of an older app keep working, but its staff pages use those five functions.
 
    To move a table that was used, switch it off (`active = false`) and add a new one: its orders belong
    to its branch.
+
+## 0022_shared_devices_and_pins.sql
+
+The café's own tablets: a manager or admin approves one for a branch, and from then on the team signs in on it
+with their own PINs.
+
+- New tables: `staff_devices`, `staff_device_sessions`, `staff_pins`, `staff_pin_salt` and `staff_pin_tickets`.
+  Only the app's server can read them, and what is kept of a PIN not even that.
+- `staff_audit` also holds what happens at a tablet.
+- `cafe_settings` has two new numbers: `device_lock_minutes` (5) is after how long a tablet locks by itself, and
+  `device_unused_days` (30) after how long without use it has to be approved again.
+- `staff_move_order` can also be asked for somebody at a tablet. An app from before this change can still use it.
+- No order, customer, member of staff or table is changed.
+
+**Apply it right after 0021, and publish the app after both.** The new app needs it on every staff page.
+
+### Afterwards
+
+1. **First tablet.** Open the published site in the tablet's own browser, sign in on `/staff/login` as a manager or
+   admin, then tap Devices, Setup guide and Authorise. In the preview inside the Lovable editor this does not stick,
+   because browsers keep no such cookie for a page inside another one.
+2. **PINs.** Everybody chooses their own on the locked tablet, with "First time? Set up PIN". They need a password for
+   that; whoever has only ever used Google gets one with "Forgot password?" on the sign-in page.
+3. **The server's secret key.** PINs are scrambled with it. If it is ever replaced, everybody sets up their PIN again;
+   the tablets stay approved.

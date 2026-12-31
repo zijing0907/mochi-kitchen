@@ -19,6 +19,7 @@ import { useVisibleArea } from "@/hooks/use-visible-area";
 import { useAuth } from "@/lib/auth";
 import { useI18n, type Key } from "@/lib/i18n";
 import { sendStaffPasswordLink, signInStaff, staffHere, type StaffTrouble } from "@/lib/staff-auth";
+import { useDevice } from "@/lib/staff-device";
 import { STAFF_DOMAIN, staffEmail, withoutDomain } from "@/lib/staff-email";
 import { cn } from "@/lib/utils";
 
@@ -26,9 +27,12 @@ import { cn } from "@/lib/utils";
 const REASONS = ["denied", "unconfirmed", "ended"] as const;
 
 export const Route = createFileRoute("/staff/login")({
-  validateSearch: (search: Record<string, unknown>): { reason?: (typeof REASONS)[number] } => {
+  /** `next`: a manager signs in to approve this device, and not to work on it. */
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { reason?: (typeof REASONS)[number]; next?: "device" } => {
     const reason = REASONS.find((r) => r === search["reason"]);
-    return reason ? { reason } : {};
+    return { ...(reason && { reason }), ...(search["next"] === "device" && { next: "device" }) };
   },
   remountDeps: ({ search }) => search,
   head: () => ({
@@ -81,7 +85,7 @@ function StaffLoginPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { reason } = Route.useSearch();
+  const { reason, next } = Route.useSearch();
   const [problem, setProblem] = useState<Problem | null>(reason ?? null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [busy, setBusy] = useState<"signIn" | "link" | null>(null);
@@ -94,7 +98,16 @@ function StaffLoginPage() {
   const button = useRef<HTMLButtonElement>(null);
   useVisibleArea(page, button);
 
-  const goIn = useCallback(() => navigate({ to: "/staff", replace: true }), [navigate]);
+  const goIn = useCallback(
+    () => navigate({ to: next === "device" ? "/staff/device" : "/staff", replace: true }),
+    [navigate, next],
+  );
+  // One of the café's shared tablets is opened with a PIN, and signs nobody in.
+  const { device } = useDevice();
+  const shared = device?.status === "active";
+  useEffect(() => {
+    if (shared) void navigate({ to: "/staff/lock", replace: true });
+  }, [shared, navigate]);
   /** Two quick taps are one request: the second comes before the button is switched off. */
   const working = useRef(false);
 
@@ -215,7 +228,7 @@ function StaffLoginPage() {
                 </Note>
               ) : (
                 <p className="mt-1.5 text-[length:max(0.95rem,--spacing(6))] leading-[1.35] text-muted-foreground low:hidden">
-                  {t("staffSignInHint")}
+                  {t(next === "device" ? "managerSignInHint" : "staffSignInHint")}
                 </p>
               )}
 

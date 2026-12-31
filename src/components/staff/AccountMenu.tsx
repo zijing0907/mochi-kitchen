@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react";
+import { Lock, LogOut } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -17,10 +17,13 @@ import { StaffAvatar } from "./StaffAvatar";
 import { menu, menuItem, quietButton } from "./styles";
 import { useAskFirst } from "./Unsaved";
 
-/** Who is signed in on this device, and the way out: in the bar on top, or at the bottom of a phone's menu. */
+/**
+ * Who is signed in on this device, and the way out, which on a shared tablet is to lock it: in the bar on
+ * top, or at the bottom of a phone's menu.
+ */
 export function AccountMenu({ inBar = false }: { inBar?: boolean }) {
   const { t } = useI18n();
-  const { user, me, role, signOut } = useDesk();
+  const { user, me, role, device, signOut } = useDesk();
   const roleLabel = useRoleLabel();
   const branchLabel = useBranchLabel();
   const askFirst = useAskFirst();
@@ -67,7 +70,7 @@ export function AccountMenu({ inBar = false }: { inBar?: boolean }) {
       >
         <div className="space-y-1 px-3 py-2">
           <p className="truncate text-lg font-extrabold">{me.name}</p>
-          <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+          {user.email && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
           <ul className="pt-1 text-sm">
             {me.admin ? (
               <li>
@@ -84,8 +87,8 @@ export function AccountMenu({ inBar = false }: { inBar?: boolean }) {
         </div>
         <DropdownMenuSeparator className="mx-1 bg-line" />
         <DropdownMenuItem className={menuItem} onSelect={() => askFirst(leave)}>
-          <LogOut aria-hidden="true" />
-          {t("signOut")}
+          {device ? <Lock aria-hidden="true" /> : <LogOut aria-hidden="true" />}
+          {t(device ? "lockOrSwitch" : "signOut")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

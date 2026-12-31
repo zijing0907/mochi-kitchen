@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import type { AuthUser } from "./auth";
+import type { SharedDevice } from "./device";
 import {
   FALLBACK_POLL_MS,
   memberTopic,
@@ -35,6 +36,8 @@ import { useStore } from "./store";
 export type Desk = {
   user: AuthUser;
   me: StaffMe;
+  /** The shared tablet they opened with their PIN; null in somebody's own browser. */
+  device: SharedDevice | null;
   /** The branch the pages are about; null for the whole café, which only admins can look at. */
   branchId: string | null;
   /** Their role there; null when they have no branch yet. */
@@ -50,6 +53,7 @@ export type Desk = {
   recheck: () => void;
   /** Loads what the pages show again. Done when what is on screen is up to date. */
   refresh: () => Promise<void>;
+  /** On a shared tablet this locks it. */
   signOut: () => Promise<void>;
 };
 
@@ -70,10 +74,14 @@ const deskKey = (userId: string) => ["staff", userId, "desk"] as const;
 export function DeskProvider({
   user,
   me,
+  device = null,
   recheck,
   signOut,
   children,
-}: Pick<Desk, "user" | "me" | "recheck" | "signOut"> & { children: ReactNode }) {
+}: Pick<Desk, "user" | "me" | "recheck" | "signOut"> & {
+  device?: Desk["device"];
+  children: ReactNode;
+}) {
   const queryClient = useQueryClient();
   const { branches } = useStore();
   const places = useMemo<Desk["places"]>(
@@ -118,16 +126,18 @@ export function DeskProvider({
     () => queryClient.invalidateQueries({ queryKey: deskKey(userId) }),
     [queryClient, userId],
   );
-  // A change of what they may do rings where their own orders ring.
-  useLiveOrders(memberTopic(userId), recheck);
+  // A change of what they may do rings where their own orders ring. For a shared tablet there is one place
+  // for everything, because nobody is signed in there who could hear the others, see `useDevice`.
+  useLiveOrders(device ? null : memberTopic(userId), recheck);
   // Nobody asks for a branch they have no role at: being refused holds up their other connections.
-  const here = branchId ? `${STAFF_TOPIC}:${branchId}` : STAFF_TOPIC;
+  const here = device ? device.topic : branchId ? `${STAFF_TOPIC}:${branchId}` : STAFF_TOPIC;
   const live = useLiveOrders(role && picked !== undefined ? here : null, onRing);
 
   const desk = useMemo<Desk>(
     () => ({
       user,
       me,
+      device,
       branchId,
       role,
       places,
@@ -138,7 +148,7 @@ export function DeskProvider({
       refresh,
       signOut,
     }),
-    [user, me, branchId, role, places, chooseBranch, live, recheck, refresh, signOut],
+    [user, me, device, branchId, role, places, chooseBranch, live, recheck, refresh, signOut],
   );
   if (picked === undefined) return null;
   return <DeskContext.Provider value={desk}>{children}</DeskContext.Provider>;
@@ -147,13 +157,13 @@ export function DeskProvider({
 /**
  * Loads something about the chosen branch. The answer is null once this person may not have it any more.
  * With `keep`, the last answer stands in when something else is asked, until that is there. One from
- * another branch or role never does.
+ * another branch or role never does. `everyMs` is for what changes without a word.
  */
 export function useBranchData<T>(
   what: string,
   allowed: boolean,
   load: (branchId: string | null) => Promise<T | null>,
-  keep = false,
+  { keep = false, everyMs = false }: { keep?: boolean; everyMs?: number | false } = {},
 ): UseQueryResult<T | null> {
   const { user, branchId, role, live, recheck } = useDesk();
   const place = [...deskKey(user.id), branchId, role];
@@ -161,7 +171,7 @@ export function useBranchData<T>(
     queryKey: [...place, what],
     queryFn: () => inTime(load(branchId)),
     enabled: allowed,
-    refetchInterval: live ? false : FALLBACK_POLL_MS,
+    refetchInterval: live ? everyMs : FALLBACK_POLL_MS,
     placeholderData: (last, before) =>
       keep && before?.queryKey.slice(0, -1).join() === place.join() ? last : undefined,
   });
@@ -207,6 +217,6 @@ export function usePastOrders(wanted: Wanted) {
     `history ${JSON.stringify(wanted)}`,
     can("orders"),
     (branchId) => load({ data: { branchId, ...wanted } }),
-    true,
+    { keep: true },
   );
 }

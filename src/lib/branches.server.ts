@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 
 import type { DeliveryRules } from "./delivery";
 import type { Branch } from "./pickup";
+import { withPublicKey } from "./public-key";
 
 /** "08:00:00" as minutes after midnight. */
 function toMinutes(time: string): number {
@@ -11,23 +12,16 @@ function toMinutes(time: string): number {
   return Number(h) * 60 + Number(m);
 }
 
-/** A client with the public key: it can read only what the database lets anyone read. */
-export function publicClient() {
+/** A client with the public key: it can read only what the database lets anyone read, or whoever `token` signs in. */
+export function publicClient(token?: string) {
   const url = process.env["SUPABASE_URL"];
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
   if (!url || !key) throw new Error("Could not reach the café's public information");
   return createClient<Database>(url, key, {
     auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-    // The public key is not a JWT: it travels as apikey only.
     global: {
-      fetch: (input, init) => {
-        const headers = new Headers(init?.headers);
-        if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`) {
-          headers.delete("Authorization");
-        }
-        headers.set("apikey", key);
-        return fetch(input, { ...init, headers });
-      },
+      ...(token && { headers: { Authorization: `Bearer ${token}` } }),
+      fetch: withPublicKey(key),
     },
   });
 }

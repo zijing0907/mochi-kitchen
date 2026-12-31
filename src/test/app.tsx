@@ -3,6 +3,16 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, vi } from "vitest";
 
 import type { DeliveryPlace, DeliveryRules } from "@/lib/delivery";
+import { showDesk } from "@/lib/desk-shown";
+import type {
+  DeviceCheck,
+  DeviceEvent,
+  DeviceList,
+  DeviceRow,
+  DeviceState,
+  EnterResult,
+  SharedDevice,
+} from "@/lib/device";
 import type { Membership, MembershipRules } from "@/lib/membership";
 import type { Notification, NotificationFeed } from "@/lib/notifications";
 import type { HistoryPage, OrderDetail } from "@/lib/order-history";
@@ -22,6 +32,7 @@ import type {
   Team,
   Wanted,
 } from "@/lib/staff";
+import { showApprover } from "@/lib/staff-device";
 import type { TicketDetail, TicketList, TicketSummary } from "@/lib/support";
 import { getRouter } from "@/router";
 import { routeTree } from "@/routeTree.gen";
@@ -52,6 +63,8 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     ticket: null as unknown,
     /** What does not work: questions to the server that fail or are never answered, or the "map". */
     trouble: new Map<string, "fails" | "silent">(),
+    /** Answers that only arrive later, but say how it was when the question was asked. */
+    late: new Map<string, Promise<void>>(),
     /** How often the server was asked each of them. */
     asked: new Map<string, number>(),
     /** Everyone listening for the private signal that something of this customer's changed. */
@@ -97,6 +110,27 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     inviteStaff: vi.fn(),
     cancelInvite: vi.fn(),
     saveStaff: vi.fn(),
+    /** What this browser is to the café: somebody's own, or one of its shared tablets. */
+    device: null as unknown,
+    /** Who opens that tablet with which PIN. */
+    pins: new Map<string, { userId: string; me: unknown }>(),
+    /** What the server was told about a tablet that was locked. */
+    lockings: [] as { closed: string; byItself: boolean }[],
+    /** A code for each new order, which a locked tablet may know. */
+    newCodes: [] as string[],
+    /** The shared tablets of all branches, and what happened at each. */
+    devices: [] as unknown[],
+    deviceHistory: new Map<string, unknown[]>(),
+    /** The sign-in service checking a password typed on a shared tablet, which signs nobody in. */
+    prove: vi.fn(),
+    endProof: vi.fn(),
+    enterPin: vi.fn(),
+    enterPassword: vi.fn(),
+    startPin: vi.fn(),
+    choosePin: vi.fn(),
+    authorise: vi.fn(),
+    revokeDevice: vi.fn(),
+    renameDevice: vi.fn(),
   };
   /** The server's answer to one kind of question, unless that is in trouble. */
   const ask =
@@ -106,7 +140,9 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
       const trouble = fake.trouble.get(what);
       if (trouble === "silent") await new Promise(() => {});
       if (trouble) throw new Error(`No connection: ${what}`);
-      return answer(request);
+      const known = answer(request);
+      if (fake.late.has(what)) await fake.late.get(what);
+      return known;
     };
   const NoMap = () => {
     if (fake.trouble.has("map")) throw new Error("The map could not be loaded");
@@ -153,6 +189,12 @@ vi.mock("@/integrations/supabase/client", async () => {
     },
   };
 });
+vi.mock("@supabase/supabase-js", async (original) => ({
+  ...(await original<object>()),
+  createClient: () => ({
+    auth: { signInWithPassword: fake.prove, signOut: fake.endProof },
+  }),
+}));
 vi.mock("@/integrations/lovable/index", () => ({ lovable: {} }));
 vi.mock("@/lib/member.functions", () => ({ joinMember: fake.joinMember }));
 vi.mock("@/lib/staff.functions", async (original) => {
@@ -160,7 +202,12 @@ vi.mock("@/lib/staff.functions", async (original) => {
   const { goesBy } = await import("@/lib/staff-list");
   type AtBranch = { data: { branchId: string | null } };
   type OneOrder = { data: { branchId: string | null; orderId: string } };
-  const me = () => fake.staff.get(fake.session?.user.id ?? "") as StaffMe | undefined;
+  /** At a shared tablet that is who is at it, whoever else is signed in there. */
+  const me = (): StaffMe | undefined => {
+    const device = fake.device as DeviceState;
+    if (device.status === "active") return device.desk?.me;
+    return fake.staff.get(fake.session?.user.id ?? "") as StaffMe | undefined;
+  };
   const roleHere = ({ data }: AtBranch) => {
     const who = me();
     return who ? roleAt(who, data.branchId) : null;
@@ -234,15 +281,65 @@ vi.mock("@/lib/staff.functions", async (original) => {
     saveTeamMember: fake.saveStaff,
   };
 });
+vi.mock("@/lib/device.functions", async () => {
+  const { roleAt, roleCan } = await import("@/lib/staff");
+  const looksAfter = (branchId: string | null): boolean => {
+    const device = fake.device as DeviceState;
+    const me = (
+      device.status === "active" ? device.desk?.me : fake.staff.get(fake.session?.user.id ?? "")
+    ) as StaffMe | undefined;
+    return me !== undefined && roleCan(roleAt(me, branchId), "team");
+  };
+  return {
+    getDevice: ask("device", ({ data }: { data: DeviceCheck }): DeviceState => {
+      const { closed, byItself, listen } = data;
+      const device = fake.device as DeviceState;
+      if (closed) fake.lockings.push({ closed, byItself });
+      if (device.status !== "active") return device;
+      const now = { ...device, desk: device.desk?.id === closed ? null : device.desk };
+      fake.device = now;
+      return { ...now, news: !now.desk && listen ? [...fake.newCodes] : null };
+    }),
+    getDevices: ask(
+      "devices",
+      ({ data: { branchId } }: { data: { branchId: string | null } }): DeviceList | null => {
+        if (!looksAfter(branchId)) return null;
+        const device = fake.device as DeviceState;
+        return {
+          at: Date.now() + fake.clockAhead,
+          devices: (fake.devices as DeviceRow[]).filter(
+            (row) => branchId === null || row.branchId === branchId,
+          ),
+          here: device.status === "active" ? device.id : null,
+          lockMinutes: 5,
+        };
+      },
+    ),
+    getDeviceHistory: ask(
+      "deviceHistory",
+      ({ data }: { data: { deviceId: string; limit: number } }) =>
+        ((fake.deviceHistory.get(data.deviceId) ?? []) as DeviceEvent[]).slice(0, data.limit),
+    ),
+    authoriseThisDevice: fake.authorise,
+    unlockWithPin: fake.enterPin,
+    unlockWithPassword: fake.enterPassword,
+    startMyPin: fake.startPin,
+    chooseMyPin: fake.choosePin,
+    revokeSharedDevice: fake.revokeDevice,
+    renameSharedDevice: fake.renameDevice,
+  };
+});
 vi.mock("@/lib/live-orders", async (original) => {
   const { useEffect } = await import("react");
   return {
     ...(await original<object>()),
-    useLiveOrders(_: string | null, onRing: (reason: "event") => void) {
+    useLiveOrders(topic: string | null, onRing: (reason: "event") => void) {
+      const listens = topic !== null;
       useEffect(() => {
+        if (!listens) return;
         fake.bells.add(onRing);
         return () => void fake.bells.delete(onRing);
-      }, [onRing]);
+      }, [listens, onRing]);
       return fake.live;
     },
   };
@@ -539,7 +636,12 @@ export const appIsHidden = async (hidden: boolean) => {
   await settle();
 };
 
-type Opened = { url: () => string; back: () => void };
+type Opened = {
+  url: () => string;
+  back: () => void;
+  /** All that this page still keeps of what the server has told it. */
+  kept: () => string;
+};
 
 /** Loads the app in the browser tab. Calling it again is a refresh: what the tab keeps, stays. */
 export async function open(path = "/", { skip = true } = {}): Promise<Opened> {
@@ -553,7 +655,8 @@ export async function open(path = "/", { skip = true } = {}): Promise<Opened> {
   const router = createRouter({ routeTree, history, context: { queryClient } });
   render(<RouterProvider router={router} />);
   // The café's own people do not get the customers' launch screen.
-  if (path.startsWith("/staff")) await screen.findByRole("main");
+  // Without a connection their tablet tries twice before it says so.
+  if (path.startsWith("/staff")) await screen.findByRole("main", {}, { timeout: 5_000 });
   else {
     // A question can already be on top of it.
     const skipButton = { name: /^(Skip|跳过)/, hidden: true };
@@ -561,7 +664,14 @@ export async function open(path = "/", { skip = true } = {}): Promise<Opened> {
     if (skip) fireEvent.click(launchScreen);
   }
   await settle();
-  return { url: () => router.state.location.href, back: () => history.back() };
+  return {
+    url: () => router.state.location.href,
+    back: () => history.back(),
+    kept: () => {
+      const queries = queryClient.getQueryCache().getAll();
+      return JSON.stringify(queries.map(({ queryKey, state }) => [queryKey, state.data]));
+    },
+  };
 }
 
 export const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -589,6 +699,52 @@ export const worksAs = (me: StaffMe, userId = MEMBER) => {
   fake.staff.set(userId, me);
   signedInAs(userId, makeAccount({ isStaff: true }));
 };
+/** This browser is one of the café's shared tablets, and locked. */
+export const isTablet = (over: Partial<SharedDevice> = {}) => {
+  fake.device = {
+    status: "active",
+    id: "dddddddd-0000-4000-8000-000000000001",
+    name: "KLCC Counter 01",
+    branchId: klcc.id,
+    kind: "counter",
+    topic: "staff-device:eeeeeeee-0000-4000-8000-000000000001",
+    lockMinutes: 5,
+    paused: false,
+    desk: null,
+    news: null,
+    ...over,
+  } satisfies SharedDevice;
+};
+/** Someone of the team there can open it with this PIN. */
+export const hasPin = (pin: string, me: StaffMe, userId = MEMBER) =>
+  fake.pins.set(pin, { userId, me });
+/** Someone who opened it already, before the page is loaded. */
+export const isAtTablet = (me: StaffMe, over: Partial<SharedDevice> = {}, userId = MEMBER) => {
+  isTablet({ ...over, desk: { id: window.crypto.randomUUID(), userId, me } });
+  window.localStorage.setItem("mochi-staff-touched", String(Date.now()));
+};
+export const typePin = async (pin: string) => {
+  for (const digit of pin) tap(digit);
+  await settle();
+};
+/** One of the shared tablets, as managers get to see it. */
+export const makeDevice = (over: Partial<DeviceRow> = {}): DeviceRow => ({
+  id: "dddddddd-0000-4000-8000-000000000001",
+  code: "KLC-001",
+  branchId: klcc.id,
+  name: "KLCC Counter 01",
+  kind: "counter",
+  model: "ipad",
+  lockMinutes: 5,
+  authorisedBy: "Hana Lim",
+  authorisedAt: Date.now() - 24 * 60 * 60_000,
+  lastSeenAt: Date.now(),
+  endedAt: null,
+  revokedBy: null,
+  unused: false,
+  ...over,
+});
+
 /** The sign-in service says who is here now: someone signed in, or (null) the session ended elsewhere. */
 export const sessionBecomes = async (userId: string | null) => {
   act(() => {
@@ -615,6 +771,7 @@ beforeEach(() => {
   fake.accounts.clear();
   fake.accounts.set(MEMBER, makeAccount());
   fake.trouble.clear();
+  fake.late.clear();
   fake.asked.clear();
   fake.bells.clear();
   fake.live = true;
@@ -696,6 +853,45 @@ beforeEach(() => {
   fake.inviteStaff.mockReset().mockResolvedValue("invited");
   fake.cancelInvite.mockReset().mockResolvedValue("cancelled");
   fake.saveStaff.mockReset().mockResolvedValue("saved");
+  showDesk(null);
+  showApprover(null);
+  fake.device = { status: "none" } satisfies DeviceState;
+  fake.pins.clear();
+  fake.lockings = [];
+  fake.newCodes = [];
+  fake.devices = [];
+  fake.deviceHistory.clear();
+  // Whoever types a password here is known by it at the server.
+  fake.prove.mockReset().mockImplementation(async ({ email }: { email: string }) => ({
+    data: { session: { access_token: email } },
+    error: null,
+  }));
+  fake.endProof.mockReset().mockResolvedValue({ error: null });
+  // Like the database: the fifth wrong PIN in a row is the last one.
+  let wrong = 0;
+  fake.enterPin
+    .mockReset()
+    .mockImplementation(async ({ data }: { data: { pin: string } }): Promise<EnterResult> => {
+      const device = fake.device as DeviceState;
+      if (device.status !== "active") return { result: "gone" };
+      const who = fake.pins.get(data.pin) as { userId: string; me: StaffMe } | undefined;
+      if (device.paused) return { result: "paused" };
+      if (who) {
+        wrong = 0;
+        fake.device = { ...device, desk: { id: window.crypto.randomUUID(), ...who } };
+        return { result: "open" };
+      }
+      wrong++;
+      if (wrong < 5) return { result: "wrong", left: 5 - wrong };
+      fake.device = { ...device, paused: true };
+      return { result: "paused" };
+    });
+  fake.enterPassword.mockReset();
+  fake.startPin.mockReset();
+  fake.choosePin.mockReset();
+  fake.authorise.mockReset();
+  fake.revokeDevice.mockReset().mockResolvedValue("revoked");
+  fake.renameDevice.mockReset().mockResolvedValue("saved");
 });
 
 afterEach(() => {

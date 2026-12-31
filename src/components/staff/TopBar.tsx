@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronDown, Menu, Store, WifiOff } from "lucide-react";
+import { ChevronDown, Lock, Menu, Store, WifiOff } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LangCapsule } from "@/components/LangSwitch";
@@ -51,6 +51,7 @@ export function TopBar() {
           />
           {role && <OrderBell />}
           <AccountMenu inBar />
+          <LockNow />
         </div>
       </div>
     </header>
@@ -82,6 +83,28 @@ function PhoneMenu() {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** On a shared tablet: whoever walks away locks it, and whoever comes next opens it with their own PIN. */
+function LockNow() {
+  const { t } = useI18n();
+  const { device, signOut } = useDesk();
+  const askFirst = useAskFirst();
+  if (!device) return null;
+  return (
+    <button
+      type="button"
+      aria-label={t("lockAction")}
+      onClick={() => askFirst(() => void signOut())}
+      className={cn(
+        quietButton,
+        "shrink-0 gap-2 px-2.5 font-bold max-md:w-11 max-md:justify-center",
+      )}
+    >
+      <Lock aria-hidden="true" className="size-5.5" />
+      <span className="hidden @min-[54rem]/bar:block">{t("lockAction")}</span>
+    </button>
   );
 }
 
