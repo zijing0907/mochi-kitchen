@@ -1,4 +1,4 @@
-import { isAuthRetryableFetchError, type AuthError } from "@supabase/supabase-js";
+import { createClient, isAuthRetryableFetchError, type AuthError } from "@supabase/supabase-js";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { askPasswordLink, signOut } from "./auth";
 import { STALE_ON_JOIN_MS } from "./live-orders";
 import { inTime } from "./load";
+import { withPublicKey } from "./public-key";
 import type { StaffAccess } from "./staff";
 import { isDemoAddress } from "./staff-email";
 import { checkStaffAccess } from "./staff.functions";
@@ -26,7 +27,44 @@ function troubleWith(error: AuthError): StaffTrouble {
 }
 
 /** Ends the session in this browser only, which works without a connection too. */
-const leave = () => supabase.auth.signOut({ scope: "local" });
+export const leave = () => supabase.auth.signOut({ scope: "local" });
+
+/** Signs in next to whoever is signed in here, and keeps nothing of it in the browser. */
+function asideClient() {
+  const url = import.meta.env["VITE_SUPABASE_URL"] as string;
+  const key = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] as string;
+  return createClient(url, key, {
+    auth: {
+      storageKey: "mochi-staff-proof",
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: { fetch: withPublicKey(key) },
+  });
+}
+
+/**
+ * Proves with an email and password who is in front of a shared tablet, for the one question that `ask`
+ * puts to the server. Nobody gets signed in by it: the tablet belongs to all of them.
+ */
+export async function withPassword<Answer>(
+  email: string,
+  password: string,
+  ask: (token: string) => Promise<Answer>,
+): Promise<Answer | { result: StaffTrouble }> {
+  const { auth } = asideClient();
+  try {
+    const { data, error } = await inTime(auth.signInWithPassword({ email, password }));
+    if (error) return { result: troubleWith(error) };
+    return await inTime(ask(data.session.access_token));
+  } catch (reason) {
+    console.error("Could not check the password", reason);
+    return { result: "offline" };
+  } finally {
+    void auth.signOut({ scope: "local" });
+  }
+}
 
 async function enter(email: string, password: string): Promise<"granted" | StaffTrouble> {
   const { error } = await supabase.auth.signInWithPassword({ email, password });

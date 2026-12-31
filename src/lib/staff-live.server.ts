@@ -6,15 +6,16 @@ import {
   isOpen,
   OPEN_STATUSES,
   PAST_STATUSES,
+  type Actor,
   type CustomerBill,
   type OpenOrder,
   type OpenOrders,
   type OrderDetails,
   type PastOrders,
-  type Permission,
   type StaffTable,
   type Wanted,
 } from "./staff";
+import { may } from "./staff-actor.server";
 import {
   isNew,
   STAFF_ORDER_COLUMNS,
@@ -26,25 +27,8 @@ import {
 // at that branch right now, and then takes only what belongs to it. (null) is the whole café, which only
 // admins have.
 
-async function may(
-  actor: string,
-  branchId: string | null,
-  permission: Permission,
-): Promise<boolean> {
-  const { data, error } = await supabaseAdmin.rpc("staff_can", {
-    p_user_id: actor,
-    p_permission: permission,
-    ...(branchId && { p_branch_id: branchId }),
-  });
-  if (error) {
-    console.error("staff_can failed", error);
-    throw new Error("Could not check your role");
-  }
-  return data;
-}
-
 /** null for whoever has nothing to do with the orders there. */
-async function atOrders(actor: string, branchId: string | null): Promise<{ desk: boolean } | null> {
+async function atOrders(actor: Actor, branchId: string | null): Promise<{ desk: boolean } | null> {
   const [desk, kitchen] = await Promise.all([
     may(actor, branchId, "orders"),
     may(actor, branchId, "kitchen"),
@@ -102,11 +86,15 @@ const PAGE = 1000;
 
 /** Every order the branch still has something to do for, newest first, however many there are. */
 export async function readOpenOrders(
-  actor: string,
+  actor: Actor,
   branchId: string | null,
 ): Promise<OpenOrders | null> {
   const role = await atOrders(actor, branchId);
-  if (!role) return null;
+  return role && openOrdersAt(branchId, role.desk);
+}
+
+/** The same without asking who wants to know: only for the server's own use. */
+export async function openOrdersAt(branchId: string | null, atDesk: boolean): Promise<OpenOrders> {
   const open = (columns: typeof ANYWHERE | typeof AT_ITS_TABLES, from: number) =>
     supabaseAdmin
       .from("orders")
@@ -125,7 +113,7 @@ export async function readOpenOrders(
         ),
       ])
     : [await all<Row>((from) => open(ANYWHERE, from))];
-  const orders = rows.flat().map((row) => toOpenOrder(row, role.desk));
+  const orders = rows.flat().map((row) => toOpenOrder(row, atDesk));
   return { at: Date.now(), orders: orders.sort((a, b) => b.placedAt - a.placedAt) };
 }
 
@@ -143,7 +131,7 @@ const byNumber = (number: string) =>
  * last comes first, unless the oldest are wanted first.
  */
 export async function readPastOrders(
-  actor: string,
+  actor: Actor,
   branchId: string | null,
   { show, number, oldestFirst, limit }: Wanted,
 ): Promise<PastOrders | null> {
@@ -217,7 +205,7 @@ async function readVisit(id: string) {
 
 /** One order with everything its details show. The kitchen gets it while there is something to prepare. */
 export async function readOrder(
-  actor: string,
+  actor: Actor,
   branchId: string | null,
   orderId: string,
 ): Promise<OrderDetails | null> {
@@ -245,7 +233,7 @@ export async function readOrder(
 
 /** The whole bill of whoever ordered that round, with what it comes to right now. */
 export async function readBillOf(
-  actor: string,
+  actor: Actor,
   branchId: string | null,
   orderId: string,
 ): Promise<CustomerBill | null> {
@@ -285,7 +273,7 @@ export async function readBillOf(
  * time to order more running out changes nothing about that.
  */
 export async function readTables(
-  actor: string,
+  actor: Actor,
   branchId: string | null,
 ): Promise<StaffTable[] | null> {
   if (!(await may(actor, branchId, "tables"))) return null;

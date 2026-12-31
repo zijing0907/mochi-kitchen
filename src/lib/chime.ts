@@ -37,6 +37,12 @@ export function chime(): void {
   }
 }
 
+const SOUND_KEY = "mochi-staff-sound";
+/** Each device remembers whether it should be quiet. */
+export const soundWanted = (): boolean => window.localStorage.getItem(SOUND_KEY) !== "off";
+export const wantSound = (on: boolean): void =>
+  window.localStorage.setItem(SOUND_KEY, on ? "on" : "off");
+
 const HEARD_KEY = "mochi-staff-heard";
 const KEPT = 100;
 /** Sounds once for these orders on this device, also when it has the staff pages open more than once. */

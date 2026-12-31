@@ -44,8 +44,8 @@ describe("the staff menu", () => {
   it.each([
     ["a cashier", staffAt([klcc, "cashier"]), ["Overview", "Orders"]],
     ["the kitchen", staffAt([klcc, "kitchen"]), ["Overview", "Orders"]],
-    ["a manager", staffAt([klcc, "manager"]), ["Overview", "Orders", "Team"]],
-    ["an admin", ADMIN, ["Overview", "Orders", "Team"]],
+    ["a manager", staffAt([klcc, "manager"]), ["Overview", "Orders", "Team", "Devices"]],
+    ["an admin", ADMIN, ["Overview", "Orders", "Team", "Devices"]],
   ])("shows %s the pages that are theirs, and none that is not there yet", async (_, me, parts) => {
     worksAs(me);
     await open("/staff");
@@ -134,6 +134,7 @@ describe("the bar on top", () => {
       "概览",
       "订单",
       "团队",
+      "设备",
     ]);
     expect(screen.getByTestId("staff-account")).toHaveTextContent("经理");
     expect(screen.getByTitle("实时")).toBeVisible();

@@ -218,6 +218,8 @@ export type Database = {
       }
       cafe_settings: {
         Row: {
+          device_lock_minutes: number
+          device_unused_days: number
           dining_access_minutes: number
           id: boolean
           staff_invite_days: number
@@ -226,6 +228,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          device_lock_minutes?: number
+          device_unused_days?: number
           dining_access_minutes?: number
           id?: boolean
           staff_invite_days?: number
@@ -233,6 +237,8 @@ export type Database = {
           unpaid_online_expiry_minutes?: number
         }
         Update: {
+          device_lock_minutes?: number
+          device_unused_days?: number
           dining_access_minutes?: number
           id?: boolean
           staff_invite_days?: number
@@ -1363,6 +1369,7 @@ export type Database = {
           actor_id: string | null
           at: string
           branch_id: string | null
+          device_id: string | null
           email: string | null
           id: number
           new_values: Json | null
@@ -1375,6 +1382,7 @@ export type Database = {
           actor_id?: string | null
           at?: string
           branch_id?: string | null
+          device_id?: string | null
           email?: string | null
           id?: never
           new_values?: Json | null
@@ -1386,6 +1394,7 @@ export type Database = {
           actor_id?: string | null
           at?: string
           branch_id?: string | null
+          device_id?: string | null
           email?: string | null
           id?: never
           new_values?: Json | null
@@ -1395,6 +1404,128 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "staff_audit_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_audit_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "staff_devices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_device_sessions: {
+        Row: {
+          active_at: string
+          device_id: string
+          ended_at: string | null
+          id: string
+          started_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_at?: string
+          device_id: string
+          ended_at?: string | null
+          id?: string
+          started_at?: string
+          user_id: string
+        }
+        Update: {
+          active_at?: string
+          device_id?: string
+          ended_at?: string | null
+          id?: string
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_device_sessions_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "staff_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_device_sessions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      staff_devices: {
+        Row: {
+          authorised_at: string
+          authorised_by: string
+          branch_id: string
+          expires_at: string
+          id: string
+          kind: string
+          last_seen_at: string | null
+          live_key: string
+          model: string
+          name: string
+          number: number
+          password_at: string | null
+          paused_at: string | null
+          request_id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          secret_hash: string
+          wrong_pins: number
+        }
+        ComputedFields: never
+        Insert: {
+          authorised_at?: string
+          authorised_by: string
+          branch_id: string
+          expires_at: string
+          id?: string
+          kind: string
+          last_seen_at?: string | null
+          live_key?: string
+          model: string
+          name: string
+          number: number
+          password_at?: string | null
+          paused_at?: string | null
+          request_id: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          secret_hash: string
+          wrong_pins?: number
+        }
+        Update: {
+          authorised_at?: string
+          authorised_by?: string
+          branch_id?: string
+          expires_at?: string
+          id?: string
+          kind?: string
+          last_seen_at?: string | null
+          live_key?: string
+          model?: string
+          name?: string
+          number?: number
+          password_at?: string | null
+          paused_at?: string | null
+          request_id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          secret_hash?: string
+          wrong_pins?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_devices_branch_id_fkey"
             columns: ["branch_id"]
             isOneToOne: false
             referencedRelation: "branches"
@@ -1426,6 +1557,86 @@ export type Database = {
           version?: number
         }
         Relationships: []
+      }
+      staff_pin_salt: {
+        Row: {
+          id: boolean
+          salt: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          salt: string
+        }
+        Update: {
+          id?: boolean
+          salt?: string
+        }
+        Relationships: []
+      }
+      staff_pin_tickets: {
+        Row: {
+          code: string
+          device_id: string
+          expires_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string
+          device_id: string
+          expires_at?: string
+          user_id: string
+        }
+        Update: {
+          code?: string
+          device_id?: string
+          expires_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_pin_tickets_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: true
+            referencedRelation: "staff_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_pin_tickets_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      staff_pins: {
+        Row: {
+          pin_hash: string
+          set_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          pin_hash: string
+          set_at?: string
+          user_id: string
+        }
+        Update: {
+          pin_hash?: string
+          set_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_pins_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "staff_members"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       support_attachments: {
         Row: {
@@ -1823,6 +2034,19 @@ export type Database = {
         }
         Returns: number
       }
+      authorise_device: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_kind: string
+          p_model: string
+          p_name: string
+          p_old_secret?: string
+          p_request_id: string
+          p_secret: string
+        }
+        Returns: Json
+      }
       branch_of: {
         Args: { p_branch_id: string; p_dining_session_id: string }
         Returns: string
@@ -1858,7 +2082,41 @@ export type Database = {
         Args: { p_actor: string; p_invite_id: string }
         Returns: string
       }
+      check_device: {
+        Args: {
+          p_closed?: string
+          p_desk?: string
+          p_idle?: number
+          p_idle_lock?: boolean
+          p_secret: string
+        }
+        Returns: Json
+      }
+      choose_pin: {
+        Args: {
+          p_pin?: string
+          p_save?: boolean
+          p_secret: string
+          p_ticket: string
+        }
+        Returns: string
+      }
       claim_role_invites: { Args: { p_user_id: string }; Returns: number }
+      close_desk: {
+        Args: {
+          p_action: string
+          p_desk?: string
+          p_device: Omit<
+            Database["public"]["Tables"]["staff_devices"]["Row"],
+            Database["public"]["Tables"]["staff_devices"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
+      }
+      close_desks_of: {
+        Args: { p_action: string; p_lost?: boolean; p_user_id: string }
+        Returns: undefined
+      }
       confirm_dining_payment: {
         Args: { p_session_id: string }
         Returns: boolean
@@ -1876,6 +2134,21 @@ export type Database = {
         }
         Returns: Record<string, unknown>
       }
+      desk_may_place: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk: string
+          p_role: string
+          p_user_id?: string
+        }
+        Returns: boolean
+      }
+      desk_person: {
+        Args: { p_desk: string; p_secret: string }
+        Returns: string
+      }
+      device_lock_minutes: { Args: { p_kind: string }; Returns: number }
       distance_km: {
         Args: { p_lat1: number; p_lat2: number; p_lng1: number; p_lng2: number }
         Returns: number
@@ -1893,6 +2166,11 @@ export type Database = {
         }
         Returns: string
       }
+      enter_password: {
+        Args: { p_secret: string; p_user_id: string }
+        Returns: string
+      }
+      enter_pin: { Args: { p_pin: string; p_secret: string }; Returns: Json }
       erase_member: {
         Args: { p_user_id: string; p_welcome_code?: string }
         Returns: string
@@ -1998,6 +2276,21 @@ export type Database = {
       my_staff_access: { Args: Record<PropertyKey, never>; Returns: Json }
       new_member_code: { Args: Record<PropertyKey, never>; Returns: string }
       next_order_no: { Args: { p_at?: string }; Returns: string }
+      note_device: {
+        Args: {
+          p_action: string
+          p_actor?: string
+          p_at?: string
+          p_device: Omit<
+            Database["public"]["Tables"]["staff_devices"]["Row"],
+            Database["public"]["Tables"]["staff_devices"]["ComputedFields"]
+          >
+          p_new?: Json
+          p_old?: Json
+          p_user_id?: string
+        }
+        Returns: undefined
+      }
       note_staff_change: {
         Args: {
           p_action: string
@@ -2019,6 +2312,19 @@ export type Database = {
           p_tab: string
           p_user: string
         }
+        Returns: Json
+      }
+      open_desk: {
+        Args: { p_desk: string }
+        Returns: {
+          branch_id: string
+          device_id: string
+          role: string
+          user_id: string
+        }[]
+      }
+      open_pin_ticket: {
+        Args: { p_secret: string; p_user_id: string }
         Returns: Json
       }
       order_history: {
@@ -2069,6 +2375,12 @@ export type Database = {
           p_collect_at: string
           p_when: string
         }
+        Returns: string
+      }
+      pin_hash: { Args: { p_pin: string }; Returns: string }
+      pin_refusals: { Args: { p_user_id: string }; Returns: number }
+      pin_ticket_person: {
+        Args: { p_secret: string; p_ticket: string }
         Returns: string
       }
       place_delivery_order: {
@@ -2347,6 +2659,19 @@ export type Database = {
         Args: { p_welcome_code: string }
         Returns: undefined
       }
+      rename_device: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_device_id: string
+          p_name: string
+        }
+        Returns: string
+      }
+      retire_unused_devices: {
+        Args: { p_branch_id: string }
+        Returns: undefined
+      }
       review_dining_session: {
         Args: {
           p_comment: string
@@ -2369,6 +2694,13 @@ export type Database = {
         }
         Returns: string
       }
+      revoke_device: {
+        Args: { p_actor: string; p_desk?: string; p_device_id: string }
+        Returns: string
+      }
+      ring_device: { Args: { p_live_key: string }; Returns: undefined }
+      ring_device_pages: { Args: { p_branch_id: string }; Returns: undefined }
+      ring_devices_at: { Args: { p_branch_id: string }; Returns: undefined }
       save_delivery_address: {
         Args: {
           p_building: string
@@ -2404,8 +2736,35 @@ export type Database = {
         Args: { p_branch_id?: string; p_permission: string; p_user_id: string }
         Returns: boolean
       }
+      staff_device_history: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_device_id: string
+          p_limit?: number
+        }
+        Returns: Json
+      }
+      staff_device_list: {
+        Args: { p_actor: string; p_branch_id?: string; p_desk?: string }
+        Returns: Json
+      }
+      staff_may: {
+        Args: {
+          p_branch_id?: string
+          p_desk?: string
+          p_permission: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       staff_move_order: {
-        Args: { p_actor: string; p_order_id: string; p_status: string }
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_order_id: string
+          p_status: string
+        }
         Returns: string
       }
       staff_orders: {
@@ -2478,6 +2837,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      staff_role_at: {
+        Args: { p_branch_id: string; p_user_id: string }
+        Returns: string
+      }
       staff_role_can: {
         Args: { p_permission: string; p_role: string }
         Returns: boolean
@@ -2485,6 +2848,17 @@ export type Database = {
       staff_team: {
         Args: { p_actor: string; p_branch_id?: string }
         Returns: Json
+      }
+      start_desk: {
+        Args: {
+          p_device: Omit<
+            Database["public"]["Tables"]["staff_devices"]["Row"],
+            Database["public"]["Tables"]["staff_devices"]["ComputedFields"]
+          >
+          p_method: string
+          p_user_id: string
+        }
+        Returns: string
       }
       support_add_message: {
         Args: {

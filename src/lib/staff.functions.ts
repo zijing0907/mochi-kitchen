@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import { finishErasures } from "./erasure.server";
 import { STAFF_STATUSES } from "./order-types";
+import { requireStaff } from "./require-staff";
 import {
   PAST_MAX,
   STAFF_ROLES,
@@ -44,20 +45,21 @@ export const checkStaffAccess = createServerFn({ method: "POST" })
 
 /** Every order a branch still has something to do for, for those who work there with orders. Null for everyone else. */
 export const getOpenOrders = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => branch.parse(d))
   .handler(async ({ data, context }): Promise<OpenOrders | null> => {
     const [orders] = await Promise.all([
-      readOpenOrders(context.userId, data.branchId),
+      readOpenOrders(context.actor, data.branchId),
       // An admin's visit is also when a deletion that was held up, by a storage fault say, is finished.
-      staffMe(context.supabase).then((me) => (me?.admin ? finishErasures() : undefined)),
+      context.supabase &&
+        staffMe(context.supabase).then((me) => (me?.admin ? finishErasures() : undefined)),
     ]);
     return orders;
   });
 
 /** What a branch has nothing left to do for: over, or with a rider. Null for whoever does not work at the desk there. */
 export const getPastOrders = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) =>
     branch
       .extend({
@@ -73,50 +75,50 @@ export const getPastOrders = createServerFn({ method: "GET" })
       .parse(d),
   )
   .handler(({ data: { branchId, ...wanted }, context }): Promise<PastOrders | null> =>
-    readPastOrders(context.userId, branchId, wanted),
+    readPastOrders(context.actor, branchId, wanted),
   );
 
 /** One of a branch's orders. Null when it is not there, or not for this person. */
 export const getStaffOrder = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => orderAtBranch.parse(d))
   .handler(({ data, context }): Promise<OrderDetails | null> =>
-    readOrder(context.userId, data.branchId, data.orderId),
+    readOrder(context.actor, data.branchId, data.orderId),
   );
 
 /** The whole bill of the customer who ordered that round, for those who handle payments there. */
 export const getCustomerBill = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => orderAtBranch.parse(d))
   .handler(({ data, context }): Promise<CustomerBill | null> =>
-    readBillOf(context.userId, data.branchId, data.orderId),
+    readBillOf(context.actor, data.branchId, data.orderId),
   );
 
 /** A branch's tables and who still has to pay there, for those who look after them. */
 export const getStaffTables = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => branch.parse(d))
   .handler(({ data, context }): Promise<StaffTable[] | null> =>
-    readTables(context.userId, data.branchId),
+    readTables(context.actor, data.branchId),
   );
 
 /** Moves an order along: preparing, ready, done. */
 export const updateOrderStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => z.object({ id: uuid, status: z.enum(STAFF_STATUSES) }).parse(d))
   .handler(({ data, context }): Promise<MoveResult> =>
-    moveOrder(context.userId, data.id, data.status),
+    moveOrder(context.actor, data.id, data.status),
   );
 
 /** The team at a branch and its invitations, for its managers and for admins. Null for everyone else. */
 export const getTeam = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => branch.parse(d))
-  .handler(({ data, context }): Promise<Team | null> => readTeam(context.userId, data.branchId));
+  .handler(({ data, context }): Promise<Team | null> => readTeam(context.actor, data.branchId));
 
 /** Invites someone to a branch, or as an admin. It runs out after a few days; `again` starts it over. */
 export const inviteTeamMember = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) =>
     branch
       .extend({
@@ -128,20 +130,20 @@ export const inviteTeamMember = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(({ data: { again, ...who }, context }): Promise<InviteResult> =>
-    inviteStaff(context.userId, who, again),
+    inviteStaff(context.actor, who, again),
   );
 
 /** Cancels an invitation nobody has used yet. */
 export const cancelTeamInvite = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => z.object({ id: uuid }).parse(d))
   .handler(({ data, context }): Promise<CancelInviteResult> =>
-    cancelInvite(context.userId, data.id),
+    cancelInvite(context.actor, data.id),
   );
 
 /** Changes someone's role at a branch, or switches it on or off. */
 export const saveTeamMember = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) =>
     branch
       .extend({
@@ -152,4 +154,4 @@ export const saveTeamMember = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(({ data, context }): Promise<SaveStaffResult> => saveStaff(context.userId, data));
+  .handler(({ data, context }): Promise<SaveStaffResult> => saveStaff(context.actor, data));

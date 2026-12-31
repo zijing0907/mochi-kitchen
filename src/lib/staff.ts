@@ -50,8 +50,21 @@ export const compareRoles = (now: StaffRole | null, then: StaffRole | null) =>
 
 export type Place = { branchId: string; role: BranchRole };
 
-/** Whoever is signed in as staff, and where they work now. No places: an admin, or nobody gave them a branch yet. */
-export type StaffMe = { name: string; admin: boolean; places: Place[] };
+/**
+ * Whoever is signed in as staff, and where they work now. No places: an admin, or nobody gave them a branch
+ * yet. `admin` is for the whole café. At a shared tablet an admin is one only at that tablet's branch.
+ */
+export type StaffMe = {
+  name: string;
+  admin: boolean;
+  places: { branchId: string; role: StaffRole }[];
+};
+
+/**
+ * Whom a staff server function works for: somebody's id, from their own sign-in, or who is at one of the
+ * café's shared tablets and in which session. Only `requireStaff` finds that out.
+ */
+export type Actor = string | { userId: string; desk: string };
 
 /** Their role at a branch, or (null) for the whole café. */
 export function roleAt(me: StaffMe, branchId: string | null): StaffRole | null {

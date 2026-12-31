@@ -36,8 +36,8 @@ export function useBranchLabel(): (branchId: string | null) => string {
   );
 }
 
-/** A day in Malaysia, "18 Jun". */
-export function useDate(): (at: number) => string {
+/** A day in Malaysia, "18 Jun", or with its year for what stays: "18 Jun 2026". */
+export function useDate(withYear = false): (at: number) => string {
   const { lang } = useI18n();
   return useCallback(
     (at) =>
@@ -45,8 +45,9 @@ export function useDate(): (at: number) => string {
         timeZone: MYT,
         day: "numeric",
         month: "short",
+        ...(withYear && { year: "numeric" }),
       }),
-    [lang],
+    [lang, withYear],
   );
 }
 

@@ -10,7 +10,15 @@ import {
   type ReactNode,
 } from "react";
 
-import { canChime, chime, chimeOnce, isAwake, wakeChime } from "@/lib/chime";
+import {
+  canChime,
+  chime,
+  chimeOnce,
+  isAwake,
+  soundWanted,
+  wakeChime,
+  wantSound,
+} from "@/lib/chime";
 import { useI18n } from "@/lib/i18n";
 import { useDesk } from "@/lib/staff-desk";
 import { stateOf } from "@/lib/staff-watch";
@@ -18,8 +26,6 @@ import { useWatch } from "@/lib/use-watch";
 import { cn } from "@/lib/utils";
 
 import { plainButton } from "./styles";
-
-const SOUND_KEY = "mochi-staff-sound";
 
 /** "asleep": it is wanted, but the browser stays quiet until somebody has tapped the page. */
 type Sound = { state: "on" | "off" | "asleep" | "unsupported"; toggle: () => void };
@@ -31,9 +37,8 @@ export function OrderSound({ children }: { children: ReactNode }) {
   const { query, watched } = useWatch();
   const { dataUpdatedAt } = query;
   const [supported] = useState(canChime);
-  // This device remembers whether it should be quiet.
   const [wanted, setWanted] = useState(true);
-  useEffect(() => setWanted(window.localStorage.getItem(SOUND_KEY) !== "off"), []);
+  useEffect(() => setWanted(soundWanted()), []);
   const [awake, setAwake] = useState(isAwake);
 
   useEffect(() => {
@@ -69,7 +74,7 @@ export function OrderSound({ children }: { children: ReactNode }) {
         : "asleep";
   const toggle = useCallback(() => {
     const on = state !== "on";
-    window.localStorage.setItem(SOUND_KEY, on ? "on" : "off");
+    wantSound(on);
     setWanted(on);
     if (on)
       void wakeChime().then((works) => {

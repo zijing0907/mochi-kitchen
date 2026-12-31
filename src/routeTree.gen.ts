@@ -32,11 +32,15 @@ import { Route as OrderOrderIdRouteImport } from './routes/order/$orderId'
 import { Route as PickupOrderIdRouteImport } from './routes/pickup/$orderId'
 import { Route as PromotionsIdRouteImport } from './routes/promotions.$id'
 import { Route as ReceiptOrderIdRouteImport } from './routes/receipt/$orderId'
+import { Route as StaffLockRouteImport } from './routes/staff.lock'
 import { Route as StaffLoginRouteImport } from './routes/staff.login'
+import { Route as StaffPinRouteImport } from './routes/staff.pin'
 import { Route as SupportIndexRouteImport } from './routes/support/index'
 import { Route as SupportTicketIdRouteImport } from './routes/support/$ticketId'
 import { Route as SupportNewRouteImport } from './routes/support/new'
 import { Route as AuthenticatedStaffIndexRouteImport } from './routes/_authenticated/staff.index'
+import { Route as AuthenticatedStaffDeviceRouteImport } from './routes/_authenticated/staff.device'
+import { Route as AuthenticatedStaffDevicesRouteImport } from './routes/_authenticated/staff.devices'
 import { Route as AuthenticatedStaffOrdersRouteImport } from './routes/_authenticated/staff.orders'
 import { Route as AuthenticatedStaffTeamRouteImport } from './routes/_authenticated/staff.team'
 
@@ -154,9 +158,19 @@ const ReceiptOrderIdRoute = ReceiptOrderIdRouteImport.update({
   path: '/receipt/$orderId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffLockRoute = StaffLockRouteImport.update({
+  id: '/staff/lock',
+  path: '/staff/lock',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StaffLoginRoute = StaffLoginRouteImport.update({
   id: '/staff/login',
   path: '/staff/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffPinRoute = StaffPinRouteImport.update({
+  id: '/staff/pin',
+  path: '/staff/pin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SupportIndexRoute = SupportIndexRouteImport.update({
@@ -179,6 +193,18 @@ const AuthenticatedStaffIndexRoute = AuthenticatedStaffIndexRouteImport.update({
   path: '/staff/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStaffDeviceRoute =
+  AuthenticatedStaffDeviceRouteImport.update({
+    id: '/staff/device',
+    path: '/staff/device',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedStaffDevicesRoute =
+  AuthenticatedStaffDevicesRouteImport.update({
+    id: '/staff/devices',
+    path: '/staff/devices',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedStaffOrdersRoute =
   AuthenticatedStaffOrdersRouteImport.update({
     id: '/staff/orders',
@@ -214,10 +240,14 @@ export interface FileRoutesByFullPath {
   '/pickup/$orderId': typeof PickupOrderIdRoute
   '/promotions/$id': typeof PromotionsIdRoute
   '/receipt/$orderId': typeof ReceiptOrderIdRoute
+  '/staff/lock': typeof StaffLockRoute
   '/staff/login': typeof StaffLoginRoute
+  '/staff/pin': typeof StaffPinRoute
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
+  '/staff/device': typeof AuthenticatedStaffDeviceRoute
+  '/staff/devices': typeof AuthenticatedStaffDevicesRoute
   '/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/staff/team': typeof AuthenticatedStaffTeamRoute
   '/staff/': typeof AuthenticatedStaffIndexRoute
@@ -245,10 +275,14 @@ export interface FileRoutesByTo {
   '/pickup/$orderId': typeof PickupOrderIdRoute
   '/promotions/$id': typeof PromotionsIdRoute
   '/receipt/$orderId': typeof ReceiptOrderIdRoute
+  '/staff/lock': typeof StaffLockRoute
   '/staff/login': typeof StaffLoginRoute
+  '/staff/pin': typeof StaffPinRoute
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support': typeof SupportIndexRoute
+  '/staff/device': typeof AuthenticatedStaffDeviceRoute
+  '/staff/devices': typeof AuthenticatedStaffDevicesRoute
   '/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/staff/team': typeof AuthenticatedStaffTeamRoute
   '/staff': typeof AuthenticatedStaffIndexRoute
@@ -278,10 +312,14 @@ export interface FileRoutesById {
   '/pickup/$orderId': typeof PickupOrderIdRoute
   '/promotions/$id': typeof PromotionsIdRoute
   '/receipt/$orderId': typeof ReceiptOrderIdRoute
+  '/staff/lock': typeof StaffLockRoute
   '/staff/login': typeof StaffLoginRoute
+  '/staff/pin': typeof StaffPinRoute
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
+  '/_authenticated/staff/device': typeof AuthenticatedStaffDeviceRoute
+  '/_authenticated/staff/devices': typeof AuthenticatedStaffDevicesRoute
   '/_authenticated/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/_authenticated/staff/team': typeof AuthenticatedStaffTeamRoute
   '/_authenticated/staff/': typeof AuthenticatedStaffIndexRoute
@@ -311,10 +349,14 @@ export interface FileRouteTypes {
     | '/pickup/$orderId'
     | '/promotions/$id'
     | '/receipt/$orderId'
+    | '/staff/lock'
     | '/staff/login'
+    | '/staff/pin'
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
+    | '/staff/device'
+    | '/staff/devices'
     | '/staff/orders'
     | '/staff/team'
     | '/staff/'
@@ -342,10 +384,14 @@ export interface FileRouteTypes {
     | '/pickup/$orderId'
     | '/promotions/$id'
     | '/receipt/$orderId'
+    | '/staff/lock'
     | '/staff/login'
+    | '/staff/pin'
     | '/support/$ticketId'
     | '/support/new'
     | '/support'
+    | '/staff/device'
+    | '/staff/devices'
     | '/staff/orders'
     | '/staff/team'
     | '/staff'
@@ -374,10 +420,14 @@ export interface FileRouteTypes {
     | '/pickup/$orderId'
     | '/promotions/$id'
     | '/receipt/$orderId'
+    | '/staff/lock'
     | '/staff/login'
+    | '/staff/pin'
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
+    | '/_authenticated/staff/device'
+    | '/_authenticated/staff/devices'
     | '/_authenticated/staff/orders'
     | '/_authenticated/staff/team'
     | '/_authenticated/staff/'
@@ -407,7 +457,9 @@ export interface RootRouteChildren {
   PickupOrderIdRoute: typeof PickupOrderIdRoute
   PromotionsIdRoute: typeof PromotionsIdRoute
   ReceiptOrderIdRoute: typeof ReceiptOrderIdRoute
+  StaffLockRoute: typeof StaffLockRoute
   StaffLoginRoute: typeof StaffLoginRoute
+  StaffPinRoute: typeof StaffPinRoute
   SupportTicketIdRoute: typeof SupportTicketIdRoute
   SupportNewRoute: typeof SupportNewRoute
   SupportIndexRoute: typeof SupportIndexRoute
@@ -576,11 +628,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReceiptOrderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff/lock': {
+      id: '/staff/lock'
+      path: '/staff/lock'
+      fullPath: '/staff/lock'
+      preLoaderRoute: typeof StaffLockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/staff/login': {
       id: '/staff/login'
       path: '/staff/login'
       fullPath: '/staff/login'
       preLoaderRoute: typeof StaffLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff/pin': {
+      id: '/staff/pin'
+      path: '/staff/pin'
+      fullPath: '/staff/pin'
+      preLoaderRoute: typeof StaffPinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/support/': {
@@ -611,6 +677,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStaffIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/staff/device': {
+      id: '/_authenticated/staff/device'
+      path: '/staff/device'
+      fullPath: '/staff/device'
+      preLoaderRoute: typeof AuthenticatedStaffDeviceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/staff/devices': {
+      id: '/_authenticated/staff/devices'
+      path: '/staff/devices'
+      fullPath: '/staff/devices'
+      preLoaderRoute: typeof AuthenticatedStaffDevicesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/staff/orders': {
       id: '/_authenticated/staff/orders'
       path: '/staff/orders'
@@ -629,12 +709,16 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedStaffDeviceRoute: typeof AuthenticatedStaffDeviceRoute
+  AuthenticatedStaffDevicesRoute: typeof AuthenticatedStaffDevicesRoute
   AuthenticatedStaffOrdersRoute: typeof AuthenticatedStaffOrdersRoute
   AuthenticatedStaffTeamRoute: typeof AuthenticatedStaffTeamRoute
   AuthenticatedStaffIndexRoute: typeof AuthenticatedStaffIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedStaffDeviceRoute: AuthenticatedStaffDeviceRoute,
+  AuthenticatedStaffDevicesRoute: AuthenticatedStaffDevicesRoute,
   AuthenticatedStaffOrdersRoute: AuthenticatedStaffOrdersRoute,
   AuthenticatedStaffTeamRoute: AuthenticatedStaffTeamRoute,
   AuthenticatedStaffIndexRoute: AuthenticatedStaffIndexRoute,
@@ -667,7 +751,9 @@ const rootRouteChildren: RootRouteChildren = {
   PickupOrderIdRoute: PickupOrderIdRoute,
   PromotionsIdRoute: PromotionsIdRoute,
   ReceiptOrderIdRoute: ReceiptOrderIdRoute,
+  StaffLockRoute: StaffLockRoute,
   StaffLoginRoute: StaffLoginRoute,
+  StaffPinRoute: StaffPinRoute,
   SupportTicketIdRoute: SupportTicketIdRoute,
   SupportNewRoute: SupportNewRoute,
   SupportIndexRoute: SupportIndexRoute,

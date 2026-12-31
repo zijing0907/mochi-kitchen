@@ -1,7 +1,8 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 import { ORDER_COLUMNS, toOrder, type OrderRow } from "./orders.server";
-import type { MoveResult, StaffOrder } from "./staff";
+import type { Actor, MoveResult, StaffOrder } from "./staff";
+import { by } from "./staff-actor.server";
 
 export const STAFF_ORDER_COLUMNS = `${ORDER_COLUMNS}, started_at` as const;
 export type StaffOrderRow = OrderRow & { user_id: string | null; started_at: string | null };
@@ -66,9 +67,9 @@ export function toStaffOrder(
 const FURTHER = /status_backwards|order_closed/;
 
 /** Moves an order along, when the database lets `actor` do that at the order's branch. */
-export async function moveOrder(actor: string, id: string, status: string): Promise<MoveResult> {
+export async function moveOrder(actor: Actor, id: string, status: string): Promise<MoveResult> {
   const { data, error } = await supabaseAdmin.rpc("staff_move_order", {
-    p_actor: actor,
+    ...by(actor),
     p_order_id: id,
     p_status: status,
   });

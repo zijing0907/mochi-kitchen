@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
 import { dangerButton, mainButton, plainButton } from "./styles";
 
 // Dialogs open outside the staff pages, so they bring the staff colours along.
-const overlay =
+export const overlay =
   "fixed inset-0 z-50 bg-[oklch(0.268_0.047_36/0.5)] data-[state=open]:animate-in data-[state=open]:fade-in-0";
-const box =
+export const box =
   "staff fixed left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 flex-col overflow-y-auto rounded-2xl border border-line bg-card p-5 text-foreground shadow-xl outline-hidden data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:p-6";
 
 /** These open without a button of their own, so what had the focus before has to be given it back. */
