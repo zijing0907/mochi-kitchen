@@ -2,7 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-import { listBranches } from "./branches.server";
 import type {
   AuthoriseResult,
   ChoosePinResult,
@@ -41,11 +40,18 @@ function failed(what: string, error: Failure): boolean {
 
 /** Someone at a tablet as every staff page takes them. An admin is one only at that branch there. */
 const deskOf = (
-  { id, userId, name, role }: { id: string; userId: string; name: string | null; role: StaffRole },
+  {
+    id,
+    userId,
+    name,
+    role,
+    kitchen,
+  }: { id: string; userId: string; name: string | null; role: StaffRole; kitchen: boolean },
   branchId: string,
 ): SharedDevice["desk"] => ({
   id,
   userId,
+  kitchen,
   me: { name: name ?? "", admin: false, places: [{ branchId, role }] },
 });
 
@@ -54,12 +60,8 @@ const deskOf = (
  * tablet can sound for it, but not find out anything about it.
  */
 async function newsAt(deviceId: string, branchId: string): Promise<string[]> {
-  const [{ orders, at }, branches] = await Promise.all([
-    openOrdersAt(branchId, false),
-    listBranches(),
-  ]);
-  const prepAt = (id: string | null) => branches.find((b) => b.id === id)?.prepMinutes;
-  return watch(orders, prepAt, false, at)
+  const { orders, limits, at } = await openOrdersAt(branchId, false);
+  return watch(orders, limits, false, at)
     .filter((one) => stateOf(one) === "new")
     .map(({ order }) => scramble(`${deviceId} ${order.id}`).slice(0, 16));
 }

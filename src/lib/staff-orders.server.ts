@@ -42,7 +42,6 @@ export function toStaffOrder(
     since: o.paidAt ?? o.placedAt,
     startedAt: isNew(row) || !started ? null : new Date(started).getTime(),
     readyAt: o.readyAt,
-    prepMinutes: row.prep_minutes,
     collectAt: o.collectAt,
     pickupNo: o.pickupNo,
     // With a delivery they are for the rider, about the address.
@@ -52,6 +51,7 @@ export function toStaffOrder(
       ? {
           total: o.total,
           payment: o.payment,
+          refundedSen: o.refundedSen,
           billPaid,
           guest: row.user_id === null,
           customerName: o.customerName,

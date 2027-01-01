@@ -27,9 +27,10 @@ export function notificationGroup(at: string, now: number): "nToday" | "nYesterd
 }
 export const EVENT_KEYS: Record<string, NotificationKey> = {
   dinein_ready: "nDineReady", dining_paid: "nDiningPaid", order_confirmed: "nConfirmed",
-  pickup_ready: "nPickupReady", pickup_done: "nPickupDone", pickup_reminder: "nPickupReminder",
+  pickup_ready: "nPickupReady", takeaway_ready: "nTakeawayReady", delivery_ready: "nDeliveryReady",
+  pickup_done: "nPickupDone", pickup_reminder: "nPickupReminder",
   delivery_arrived: "nDeliveryArrived", delivery_done: "nDeliveryDone", delivery_failed: "nDeliveryFailed",
-  order_cancelled: "nCancelled", order_refunded: "nRefunded", payment_expired: "nPaymentExpired",
+  order_cancelled: "nCancelled", order_refunded: "nRefunded", refund_done: "nRefundDone", payment_expired: "nPaymentExpired",
   points_awarded: "nPointsAwarded", points_reversed: "nPointsReversed", points_expiring: "nPointsExpiring",
   tier_upgraded: "nTierUpgraded", tier_renewed: "nTierRenewed", tier_downgraded: "nTierDowngraded", tier_expiring: "nTierExpiring",
   welcome_rewards: "nWelcome", reward_redeemed: "nRedeemed", birthday_reward: "nBirthday", monthly_reward: "nMonthly", coupon_expiring: "nCouponExpiring",
@@ -66,7 +67,7 @@ export function notificationTarget(n: Notification, currentSession: string | nul
   if (n.event_type.startsWith("delivery_") && n.event_type !== "delivery_done") return { to: "/delivery/$orderId", orderId: id };
   return { to: "/order/$orderId", orderId: id };
 }
-const TOAST_EVENTS = new Set(["pickup_ready", "delivery_arrived", "delivery_done", "delivery_failed", "support_reply", "support_info_requested", "support_resolved"]);
+const TOAST_EVENTS = new Set(["pickup_ready", "takeaway_ready", "delivery_ready", "delivery_arrived", "delivery_done", "delivery_failed", "support_reply", "support_info_requested", "support_resolved"]);
 export function shouldToast(n: Notification, after: number, serverNow: number, pathname: string): boolean {
   const at = Date.parse(n.at);
   if (!TOAST_EVENTS.has(n.event_type) || at <= after || serverNow - at > 60_000 || n.read_at !== null) return false;

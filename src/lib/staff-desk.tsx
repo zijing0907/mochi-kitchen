@@ -12,6 +12,7 @@ import {
 
 import type { AuthUser } from "./auth";
 import type { SharedDevice } from "./device";
+import { settlesIn } from "./kitchen";
 import {
   FALLBACK_POLL_MS,
   memberTopic,
@@ -20,7 +21,7 @@ import {
   useLiveOrders,
   type RingReason,
 } from "./live-orders";
-import { inTime } from "./load";
+import { inTime, isSilent } from "./load";
 import {
   roleAt,
   roleCan,
@@ -157,13 +158,22 @@ export function DeskProvider({
 /**
  * Loads something about the chosen branch. The answer is null once this person may not have it any more.
  * With `keep`, the last answer stands in when something else is asked, until that is there. One from
- * another branch or role never does. `everyMs` is for what changes without a word.
+ * another branch or role never does. `everyMs` is for what changes without a word; `silent` is while the
+ * last try got no answer. With `always` it also tries without a connection, and so finds out that there is none.
  */
 export function useBranchData<T>(
   what: string,
   allowed: boolean,
   load: (branchId: string | null) => Promise<T | null>,
-  { keep = false, everyMs = false }: { keep?: boolean; everyMs?: number | false } = {},
+  {
+    keep = false,
+    everyMs = false,
+    always = false,
+  }: {
+    keep?: boolean;
+    everyMs?: number | false | ((data: T | null | undefined, silent: boolean) => number | false);
+    always?: boolean;
+  } = {},
 ): UseQueryResult<T | null> {
   const { user, branchId, role, live, recheck } = useDesk();
   const place = [...deskKey(user.id), branchId, role];
@@ -171,7 +181,11 @@ export function useBranchData<T>(
     queryKey: [...place, what],
     queryFn: () => inTime(load(branchId)),
     enabled: allowed,
-    refetchInterval: live ? everyMs : FALLBACK_POLL_MS,
+    networkMode: always ? "always" : "online",
+    refetchInterval: ({ state }) => {
+      const every = typeof everyMs === "function" ? everyMs(state.data, isSilent(state)) : everyMs;
+      return live ? every : Math.min(every || FALLBACK_POLL_MS, FALLBACK_POLL_MS);
+    },
     placeholderData: (last, before) =>
       keep && before?.queryKey.slice(0, -1).join() === place.join() ? last : undefined,
   });
@@ -186,8 +200,19 @@ export function useBranchData<T>(
 export function useOpenOrders() {
   const { can } = useDesk();
   const load = useServerFn(getOpenOrders);
-  return useBranchData("open", can("orders", "kitchen"), (branchId) =>
-    load({ data: { branchId } }),
+  return useBranchData(
+    "open",
+    can("orders", "kitchen"),
+    (branchId) => load({ data: { branchId } }),
+    {
+      everyMs: (open) =>
+        (open &&
+          settlesIn(
+            open.orders.flatMap(({ stations }) => stations),
+            open.at,
+          )) ??
+        false,
+    },
   );
 }
 

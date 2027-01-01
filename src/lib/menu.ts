@@ -237,8 +237,11 @@ export const categories: Category[] = [
 
 export const allDishes: Dish[] = categories.flatMap((c) => c.dishes);
 
-/** Every way an order has ever been placed. Express is retired: it stays only so old orders still read correctly. */
-export const MODES = ["pickup", "delivery", "dinein", "express"] as const;
+/**
+ * Every way an order has ever been placed. Takeaway is ordered and paid at the counter. Express is retired: it
+ * stays only so old orders still read correctly.
+ */
+export const MODES = ["pickup", "delivery", "dinein", "takeaway", "express"] as const;
 export type Mode = (typeof MODES)[number];
 
 /** What "Order now" offers. Dine-in is never chosen here: it starts from a table's QR code. */
@@ -273,6 +276,9 @@ export type PickupWhen = (typeof PICKUP_WHENS)[number];
 /** How a pick-up order can be paid. For now every payment is a simulated demo transaction. */
 export const PAYMENT_METHODS = ["tng", "duitnow", "fpx", "card"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** How an order can have been paid: also in cash, at the counter. */
+export const PAID_WITH = [...PAYMENT_METHODS, "cash"] as const;
+export type PaidWith = (typeof PAID_WITH)[number];
 
 /** Names of the chosen options, in the dish's group order. */
 export function choiceNames(dish: Dish, choices: Choices): Text[] {

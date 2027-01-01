@@ -11,8 +11,10 @@ import { PageHeader } from "@/components/PageHeader";
 import { formatAddress } from "@/lib/delivery";
 import { useI18n } from "@/lib/i18n";
 import { useLoad } from "@/lib/load";
-import { groupTotals, receiptKind, type OrderDetail } from "@/lib/order-history";
-import { MYT, rm } from "@/lib/pickup";
+import { PAID_WITH } from "@/lib/menu";
+import { countedOrders, groupTotals, receiptKind, type OrderDetail } from "@/lib/order-history";
+import { soldNo } from "@/lib/order-types";
+import { MYT, rm, rmSen } from "@/lib/pickup";
 import { DETAIL_KEY, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/receipt/$orderId")({
@@ -104,22 +106,22 @@ function Receipt({
   if (!order || !first) return null;
 
   const totals = groupTotals(group);
-  const kept = orders.length > 1 ? orders.filter((o) => o.status !== "cancelled") : orders;
+  const kept = countedOrders(group);
   const branch = branches.find((b) => b.id === order.branchId);
   const branchName = order.branchWas?.name ?? branch?.name ?? null;
   const branchAddress = order.branchWas?.address ?? branch?.address ?? null;
   const paid = payments.find((p) => p.outcome === "paid");
-  const refund = payments.find((p) => p.outcome === "refunded");
+  const refunds = payments.filter((p) => p.outcome === "refunded");
+  const refund = refunds.at(-1);
+  const refunded = refunds.reduce((sum, p) => sum + p.amount, 0);
   const paidAt = visit?.paidAt ?? order.paidAt ?? paid?.at ?? order.placedAt;
-  // Online payments are simulated; a counter payment is not one of them.
-  const demo = !visit;
+  // Online payments are simulated. What was paid for at the counter says whether it was.
+  const demo = paid?.demo ?? !visit;
   const receiptNo = `R-${visit ? "V" : ""}${first.orderNo}`;
+  const comesFor = order.pickupNo ?? soldNo(order);
   const earned = points.filter((p) => p.type === "earn").reduce((sum, p) => sum + p.points, 0);
-  const method = visit
-    ? t("payAtCounter")
-    : order.paymentMethod
-      ? t(order.paymentMethod)
-      : "—";
+  const paidWith = PAID_WITH.find((one) => one === (order.paymentMethod ?? paid?.method));
+  const method = paidWith ? t(paidWith) : visit ? t("payAtCounter") : "—";
 
   const when = (at: number) =>
     new Date(at).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB", {
@@ -148,7 +150,7 @@ function Receipt({
         o.lines.map((l) => `${lineText(l).name} × ${l.qty}  ${rm(l.unitPrice * l.qty)}`),
       ),
       `${t("amountPaid")} ${rm(totals.total)}`,
-      ...(refund ? [`${t("refundAmount")} ${rm(refund.amount)}`] : []),
+      ...(refund ? [`${t("refundAmount")} ${rmSen(refunded)}`] : []),
     ].join("\n");
     try {
       if (typeof navigator.share === "function") {
@@ -199,7 +201,7 @@ function Receipt({
           {row(t("paidAtLabel"), when(paidAt))}
           {row(t("orderType"), t(order.mode))}
           {order.tableNo && row(t("tableNumber"), order.tableNo)}
-          {order.pickupNo && row(t("pickupNumber"), order.pickupNo)}
+          {comesFor && row(t("pickupNumber"), comesFor)}
           {order.delivery && row(t("deliverTo"), formatAddress(order.delivery.address))}
         </dl>
 
@@ -227,9 +229,13 @@ function Receipt({
           </div>
           {refund && (
             <>
-              {row(t("refundAmount"), `−${rm(refund.amount)}`, "receipt-refund")}
+              {row(t("refundAmount"), `−${rmSen(refunded)}`, "receipt-refund")}
               {row(t("refundDate"), when(refund.at))}
-              {row(t("netPaid"), rm(Math.max(totals.total - refund.amount, 0)), "receipt-net")}
+              {row(
+                t("netPaid"),
+                rmSen(Math.max(totals.total * 100 - refunded, 0)),
+                "receipt-net",
+              )}
             </>
           )}
         </dl>
@@ -238,7 +244,9 @@ function Receipt({
           {row(t("payMethod"), demo ? `${method} · ${t("demo")}` : method)}
           {row(
             t("payment"),
-            kind === "refunded" ? t("refundedDemo") : demo ? t("paidDemo") : t("paidCounter"),
+            kind === "refunded"
+              ? t(demo ? "refundedDemo" : "refundedStamp")
+              : t(demo ? "paidDemo" : "paidCounter"),
             "receipt-status",
           )}
           {paid?.reference && row(t("reference"), paid.reference)}

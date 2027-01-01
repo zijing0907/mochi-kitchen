@@ -271,6 +271,7 @@ function MenuPage() {
       coupon_not_usable: "couponNotUsable",
       session_coupon_used: "sessionCouponUsed",
       table_not_available: "tableUnavailable",
+      bill_being_paid: "billPayingNow",
       branch_not_available: "branchUnavailable",
       branch_closed: "branchClosedNow",
       slot_not_available: "slotGone",

@@ -239,7 +239,7 @@ describe("switching staff", () => {
   it("leaves nothing of whoever was there before", async () => {
     const app = await open("/staff/lock");
     await typePin(PIN);
-    expect(parts()).toEqual(["Overview", "Orders"]);
+    expect(parts()).toEqual(["Overview", "Orders", "Cashier"]);
     const before = desk()!.id;
     tap("Lock");
     await settle();
@@ -262,11 +262,11 @@ describe("switching staff", () => {
     hasPin("926038", hana);
     await open("/staff/lock");
     await typePin("926038");
-    expect(parts()).toEqual(["Overview", "Orders", "Team", "Devices"]);
+    expect(parts()).toEqual(["Overview", "Orders", "Kitchen", "Cashier", "Team", "Devices"]);
     tap("Lock");
     await settle();
     await typePin(PIN);
-    expect(parts()).toEqual(["Overview", "Orders"]);
+    expect(parts()).toEqual(["Overview", "Orders", "Cashier"]);
   });
 
   it("begins at the first page when somebody else took over in another window", async () => {

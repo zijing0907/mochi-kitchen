@@ -5,7 +5,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -20,8 +19,8 @@ import {
   wantSound,
 } from "@/lib/chime";
 import { useI18n } from "@/lib/i18n";
-import { useDesk } from "@/lib/staff-desk";
 import { stateOf } from "@/lib/staff-watch";
+import { useNews } from "@/lib/use-news";
 import { useWatch } from "@/lib/use-watch";
 import { cn } from "@/lib/utils";
 
@@ -30,12 +29,12 @@ import { plainButton } from "./styles";
 /** "asleep": it is wanted, but the browser stays quiet until somebody has tapped the page. */
 type Sound = { state: "on" | "off" | "asleep" | "unsupported"; toggle: () => void };
 const SoundContext = createContext<Sound | null>(null);
+/** Whether this device makes a sound; null where nobody asked for one. */
+export const useSound = (): Sound["state"] | null => useContext(SoundContext)?.state ?? null;
 
 /** Sounds when there is a new order to start on, whichever staff page is open. */
 export function OrderSound({ children }: { children: ReactNode }) {
-  const { branchId, role } = useDesk();
   const { query, watched } = useWatch();
-  const { dataUpdatedAt } = query;
   const [supported] = useState(canChime);
   const [wanted, setWanted] = useState(true);
   useEffect(() => setWanted(soundWanted()), []);
@@ -49,21 +48,15 @@ export function OrderSound({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("click", wake);
   }, [supported, wanted]);
 
-  const place = `${branchId} ${role}`;
-  /** The orders this page has seen there, once it has the first answer from after it was opened. */
-  const seen = useRef<{ place: string; since: number; ids: ReadonlySet<string> | null }>(null);
-  useEffect(() => {
-    if (seen.current?.place !== place) seen.current = { place, since: Date.now(), ids: null };
-    const { since, ids } = seen.current;
-    if (!watched || dataUpdatedAt < since) return;
-    // As for the bell, a booked order is only there once it is time to start on it.
-    const there = watched.filter((one) => stateOf(one) !== "scheduled").map(({ order }) => order);
-    seen.current.ids = new Set([...(ids ?? []), ...there.map(({ id }) => id)]);
-    // What was there already is no news.
-    if (!ids || !wanted || !awake) return;
-    const news = there.filter(({ id, isNew }) => isNew && !ids.has(id));
-    if (news.length > 0) void chimeOnce(news.map(({ id }) => id));
-  }, [watched, dataUpdatedAt, place, wanted, awake]);
+  // As for the bell, a booked order is only there once it is time to start on it.
+  const there = useMemo(
+    () => watched?.filter((one) => stateOf(one) !== "scheduled").map(({ order }) => order) ?? null,
+    [watched],
+  );
+  useNews(there, query.dataUpdatedAt, (news) => {
+    const fresh = news.filter(({ isNew }) => isNew).map(({ id }) => id);
+    if (wanted && awake && fresh.length > 0) void chimeOnce(fresh);
+  });
 
   const state: Sound["state"] = !supported
     ? "unsupported"

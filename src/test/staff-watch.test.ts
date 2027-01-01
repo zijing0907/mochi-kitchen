@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Press } from "@/lib/kitchen";
 import {
+  canCancelItems,
   compareRoles,
   nextStep,
   PERMISSIONS,
@@ -12,27 +14,38 @@ import {
 import {
   countTables,
   isShown,
-  LIMITS,
   needsSomebody,
   paceOf,
+  READY_LIMITS,
   readShown,
+  readyNews,
+  readyPart,
   type Stage,
   stateOf,
   summarise,
+  timingOf,
+  USUAL_LIMITS,
   watch,
   type Watched,
   watchTable,
 } from "@/lib/staff-watch";
 
-import { ago, asOpen, makeDelivery, makeOrder, makeRound, makeTable, sits } from "./staff-data";
+import {
+  ago,
+  asOpen,
+  makeDelivery,
+  makeOrder,
+  makeRound,
+  makeTable,
+  makeTakeaway,
+  sits,
+} from "./staff-data";
 
-/** What the branch usually takes for an order. */
-const PREP = 20;
 const table = makeTable("A01");
 const paceFor = (order: OrderDetails, atDesk = true) =>
-  paceOf(asOpen(order), PREP, atDesk, Date.now());
+  paceOf(asOpen(order), USUAL_LIMITS, atDesk, Date.now());
 const watchAll = (orders: readonly OrderDetails[], atDesk = true): Watched[] =>
-  watch(orders.map(asOpen), () => PREP, atDesk, Date.now());
+  watch(orders.map(asOpen), {}, atDesk, Date.now());
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00+08:00") });
@@ -43,10 +56,11 @@ afterEach(() => {
 
 describe("how an order is doing", () => {
   const since = (minutes: number) => ({ placedAt: ago(minutes), since: ago(minutes) });
+  /** Somebody started on it only a minute ago, which changes nothing about how long it is there. */
   const made = (minutes: number) => ({
-    ...since(minutes + 1),
+    ...since(minutes),
     status: "preparing" as const,
-    startedAt: ago(minutes),
+    startedAt: ago(1),
   });
   const ready = (minutes: number) => ({
     ...since(60),
@@ -56,32 +70,21 @@ describe("how an order is doing", () => {
   });
   const booked = (collectIn: number, over: Partial<OrderDetails> = {}) =>
     makeOrder({ ...since(600), when: "scheduled", collectAt: ago(-collectIn), ...over });
+  const making = { status: "preparing", startedAt: ago(1) } as const;
 
   it.each<[string, () => OrderDetails, Stage, number, Watched["pace"]["tone"]]>([
-    ["a round just ordered", () => makeRound(table, since(4)), "waiting", 4, "calm"],
-    ["one nobody started on", () => makeRound(table, since(5)), "waiting", 5, "urgent"],
-    ["a paid pickup", () => makeOrder(since(4)), "waiting", 4, "calm"],
-    ["a delivery nobody started on", () => makeDelivery(since(9)), "waiting", 9, "urgent"],
+    ["a round just ordered", () => makeRound(table, since(7)), "waiting", 7, "calm"],
+    ["one that waits", () => makeRound(table, since(8)), "waiting", 8, "warn"],
+    ["one nobody started on", () => makeRound(table, since(15)), "waiting", 15, "urgent"],
+    ["a paid pickup", () => makeOrder(since(7)), "waiting", 7, "calm"],
+    ["a delivery nobody started on", () => makeDelivery(since(19)), "waiting", 19, "urgent"],
 
-    ["a round being made", () => makeRound(table, made(20)), "preparing", 20, "calm"],
-    // Its own time counts, when that was settled with the order.
-    ["one a minute late", () => makeRound(table, made(21)), "overdue", 1, "urgent"],
-    ["a delivery with its own time", () => makeDelivery(made(16)), "overdue", 1, "urgent"],
-    // A customer who collects was told a time, so the usual one does not matter.
-    [
-      "a pickup that is due later",
-      () => makeOrder({ ...made(40), collectAt: ago(-5) }),
-      "preparing",
-      40,
-      "calm",
-    ],
-    [
-      "a pickup that should be there",
-      () => makeOrder({ ...made(5), collectAt: ago(3) }),
-      "overdue",
-      3,
-      "urgent",
-    ],
+    ["a round being made", () => makeRound(table, made(7)), "preparing", 7, "calm"],
+    ["one that takes long", () => makeRound(table, made(14)), "preparing", 14, "warn"],
+    ["one that is late now", () => makeRound(table, made(15)), "overdue", 0, "urgent"],
+    ["a delivery that is late", () => makeDelivery(made(18)), "overdue", 3, "urgent"],
+    // Collected as soon as it is made: what the customer was told is only about when.
+    ["a pickup", () => makeOrder({ ...made(5), collectAt: ago(3) }), "preparing", 5, "calm"],
 
     ["a round to bring to the table", () => makeRound(table, ready(4)), "ready", 4, "calm"],
     ["one getting cold", () => makeRound(table, ready(5)), "unserved", 5, "warn"],
@@ -103,26 +106,52 @@ describe("how an order is doing", () => {
       "calm",
     ],
 
-    // It is collected in 30 minutes and takes 20, so there are 10 left.
-    ["a booked order", () => booked(30), "later", 0, "calm"],
-    ["one to start on now", () => booked(20), "due", 0, "warn"],
-    ["one that should have been started", () => booked(15), "due", 5, "urgent"],
-    // Booked at the last moment: the time before that is nobody's fault.
-    ["one booked a minute ago", () => booked(10, since(1)), "due", 1, "warn"],
+    // It comes to the kitchen 15 minutes before its time.
+    ["a booked order", () => booked(16), "later", 0, "calm"],
+    ["one to start on now", () => booked(15), "due", 0, "calm"],
+    ["one that waits already", () => booked(7), "due", 8, "warn"],
+    ["one whose time has come", () => booked(0), "due", 0, "urgent"],
+    ["one that is late", () => booked(-3), "due", 3, "urgent"],
+    // Booked at the last moment, it is late at that time all the same.
+    ["one booked a minute ago", () => booked(5, since(1)), "due", 10, "warn"],
+    ["one being made", () => booked(5, making), "preparing", 10, "warn"],
+    ["one being made too late", () => booked(-2, making), "overdue", 2, "urgent"],
+    ["one that somebody started on early", () => booked(90, making), "preparing", 0, "calm"],
   ])("%s", (_, order, stage, minutes, tone) => {
     expect(paceFor(order())).toMatchObject({ stage, minutes, tone });
   });
 
-  it("goes by the limits in one place", () => {
+  it("goes by the limits of its own branch", () => {
+    const limits = { warn: 3, late: 6 };
+    const at = (minutes: number) => timingOf(ago(minutes), limits, Date.now());
+    expect(at(2)).toEqual({ minutes: 2, late: null, tone: "calm" });
+    expect(at(3)).toEqual({ minutes: 3, late: null, tone: "warn" });
+    expect(at(6)).toEqual({ minutes: 6, late: 0, tone: "urgent" });
+    expect(at(9)).toEqual({ minutes: 9, late: 3, tone: "urgent" });
+    const [here, there] = [makeRound(table, since(6)), makeRound(table, since(6))];
+    there.branchId = "elsewhere";
+    const soon = booked(10);
+    const watched = watch(
+      [here, there, soon].map(asOpen),
+      { [here.branchId!]: limits },
+      true,
+      Date.now(),
+    );
+    const pace = (order: OrderDetails) => watched.find((one) => one.order.id === order.id)!.pace;
+    expect(pace(here).tone).toBe("urgent");
+    expect(pace(there).tone).toBe("calm");
+    // A quicker kitchen gets a booked order later.
+    expect(pace(soon)).toMatchObject({ stage: "later", startAt: ago(-4) });
+  });
+
+  it("has a limit for each way of being ready", () => {
     const late = (order: (minutes: number) => OrderDetails, limit: number) => {
       expect(paceFor(order(limit - 1)).tone).toBe("calm");
-      expect(paceFor(order(limit)).tone).not.toBe("calm");
+      expect(paceFor(order(limit)).tone).toBe("warn");
     };
-    late((minutes) => makeRound(table, since(minutes)), LIMITS.waiting);
-    late((minutes) => makeRound(table, made(PREP + minutes)), LIMITS.overdue);
-    late((minutes) => makeRound(table, ready(minutes)), LIMITS.unserved);
-    late((minutes) => makeDelivery(ready(minutes)), LIMITS.undispatched);
-    late((minutes) => makeOrder({ ...ready(minutes), collectAt: null }), LIMITS.uncollected);
+    late((minutes) => makeRound(table, ready(minutes)), READY_LIMITS.unserved);
+    late((minutes) => makeDelivery(ready(minutes)), READY_LIMITS.undispatched);
+    late((minutes) => makeOrder({ ...ready(minutes), collectAt: null }), READY_LIMITS.uncollected);
   });
 
   it("leaves what is ready to the desk", () => {
@@ -146,22 +175,24 @@ describe("the list of orders", () => {
     const orders = {
       later: makeOrder({ when: "scheduled", collectAt: ago(-300) }),
       collected: makeOrder({ status: "ready", readyAt: ago(2) }),
-      made: makeRound(table, { startedAt: ago(3) }),
+      made: makeRound(table, { since: ago(3), startedAt: ago(1) }),
       serve: makeRound(table, { status: "ready", readyAt: ago(1) }),
       fresh: makeRound(table, { since: ago(1) }),
       older: makeDelivery({ since: ago(4) }),
-      due: makeOrder({ when: "scheduled", collectAt: ago(-19), since: ago(300) }),
-      overdue: makeRound(table, { startedAt: ago(28) }),
-      waiting: makeRound(table, { since: ago(9) }),
+      due: makeOrder({ when: "scheduled", collectAt: ago(-13), since: ago(300) }),
+      overdue: makeRound(table, { since: ago(28), startedAt: ago(20) }),
+      waiting: makeRound(table, { since: ago(19) }),
+      slow: makeRound(table, { since: ago(12), startedAt: ago(5) }),
     };
     const names = new Map(Object.entries(orders).map(([name, { id }]) => [id, name]));
     const listed = watchAll(Object.values(orders)).map(({ order }) => names.get(order.id));
     expect(listed).toEqual([
-      // Late since 7 minutes, and since 4.
+      // Late since 13 minutes, and since 4.
       "overdue",
       "waiting",
-      "due",
+      "slow",
       "older",
+      "due",
       "fresh",
       "serve",
       "made",
@@ -195,10 +226,22 @@ describe("the four numbers", () => {
     expect([fresh.count, preparing.count, ready.count]).toEqual([3, 3, 3]);
     // What the bell counts is what the card counts.
     expect(fresh.count).toBe(orders.filter(({ isNew }) => isNew).length);
-    expect(ready).toEqual({ count: 3, pickup: 1, dinein: 1 });
+    expect(ready).toEqual({ count: 3, collect: 1, dinein: 1 });
     expect(watched.filter((one) => stateOf(one) === "new").every(({ order }) => order.isNew)).toBe(
       true,
     );
+  });
+
+  it("say how many somebody comes to the counter for", () => {
+    const ready = { status: "ready", readyAt: ago(1) } as const;
+    const orders = [
+      makeTakeaway(ready),
+      makeTakeaway(),
+      makeOrder(ready),
+      makeRound(table, ready),
+      makeDelivery(ready),
+    ];
+    expect(summarise(watchAll(orders)).ready).toEqual({ count: 4, collect: 2, dinein: 1 });
   });
 
   it("say how long the oldest new order waits, and keep those for later apart", () => {
@@ -214,14 +257,17 @@ describe("the four numbers", () => {
       makeRound(table, { since: ago(3) }),
       makeRound(table, { since: ago(8) }),
     ];
-    expect(summarise(watchAll(orders)).new).toEqual({ count: 2, oldest: 8, late: true, later: 1 });
+    const summary = () => summarise(watchAll(orders)).new;
+    expect(summary()).toEqual({ count: 2, oldest: 8, late: false, later: 1 });
+    orders.push(makeDelivery({ since: ago(15) }));
+    expect(summary()).toEqual({ count: 3, oldest: 15, late: true, later: 1 });
   });
 
   it("have a booked order among the new ones from the minute it is to be started on", () => {
     const booked = (collectAt: number) => makeOrder({ when: "scheduled", collectAt });
     const [early, due, started] = [
-      booked(ago(-PREP - 1)),
-      booked(ago(-PREP)),
+      booked(ago(-USUAL_LIMITS.late - 1)),
+      booked(ago(-USUAL_LIMITS.late)),
       makeOrder({
         when: "scheduled",
         collectAt: ago(-300),
@@ -237,7 +283,9 @@ describe("the four numbers", () => {
   });
 
   it("say how many of those being made are overdue", () => {
-    const orders = [12, 21, 45].map((minutes) => makeRound(table, { startedAt: ago(minutes) }));
+    const orders = [12, 21, 45].map((minutes) =>
+      makeRound(table, { since: ago(minutes), startedAt: ago(1) }),
+    );
     expect(summarise(watchAll(orders)).preparing).toEqual({ count: 3, overdue: 2 });
   });
 
@@ -245,7 +293,7 @@ describe("the four numbers", () => {
     expect(summarise([])).toEqual({
       new: { count: 0, oldest: null, late: false, later: 0 },
       preparing: { count: 0, overdue: 0 },
-      ready: { count: 0, pickup: 0, dinein: 0 },
+      ready: { count: 0, collect: 0, dinein: 0 },
     });
   });
 });
@@ -296,6 +344,83 @@ describe("a table", () => {
   });
 });
 
+/** A tap on Ready at a station, which counts unless it is said to be open. */
+const pressed = (station: Press["station"], press = station as string, open = false): Press => ({
+  station,
+  press,
+  at: 1,
+  settled: !open,
+});
+
+describe("what the kitchen has finished", () => {
+  const news = (...orders: OrderDetails[]) =>
+    readyNews(orders.map(asOpen)).map(({ order, stations }) => [
+      order.tableNo ?? order.mode,
+      stations,
+    ]);
+  const round = (over: Partial<OrderDetails>) => makeRound(table, { startedAt: 1, ...over });
+
+  it("is told for each station of a table, once it cannot be taken back", () => {
+    const [drinks, bakery] = [pressed("drinks"), pressed("bakery", "b", true)];
+    expect(news(round({ left: ["hot"], stations: [drinks, bakery] }))).toEqual([
+      ["A01", ["drinks"]],
+    ]);
+    // The last station makes the round ready, and is told like the others.
+    expect(news(round({ status: "ready", stations: [drinks, pressed("hot")] }))).toEqual([
+      ["A01", ["drinks"]],
+      ["A01", ["hot"]],
+    ]);
+  });
+
+  it("is told once where one tap was for all of a round", () => {
+    const all = [pressed("drinks", "p"), pressed("hot", "p")];
+    expect(news(round({ status: "ready", stations: all }))).toEqual([["A01", null]]);
+    const rest = [pressed("drinks"), pressed("bakery", "p"), pressed("hot", "p")];
+    expect(news(round({ status: "ready", stations: rest }))).toEqual([
+      ["A01", ["drinks"]],
+      ["A01", ["bakery", "hot"]],
+    ]);
+  });
+
+  it("is told of any other order only when all of it is ready", () => {
+    const stations = [pressed("drinks")];
+    const part: Partial<OrderDetails> = { startedAt: 1, status: "preparing", stations };
+    const whole: Partial<OrderDetails> = { startedAt: 1, status: "ready", readyAt: 5, stations };
+    expect(news(makeOrder(part), makeDelivery(part), makeTakeaway(part))).toEqual([]);
+    expect(news(makeOrder(whole), makeDelivery(whole), makeTakeaway(whole))).toEqual([
+      ["pickup", null],
+      ["delivery", null],
+      ["takeaway", null],
+    ]);
+  });
+
+  it("is told again when it was put back and is ready once more", () => {
+    const first = makeOrder({ status: "ready", readyAt: 5 });
+    const [one, two] = [first, { ...first, readyAt: 9 }].map((order) => readyNews([asOpen(order)]));
+    expect(one![0]!.id).not.toBe(two![0]!.id);
+  });
+
+  it("stands on the card of a table while the others are still busy", () => {
+    const part = (order: OrderDetails) => readyPart(asOpen(order));
+    const stations = [pressed("drinks"), pressed("bakery", "b", true)];
+    expect(part(round({ left: ["hot"], stations }))).toEqual(["drinks"]);
+    expect(part(round({ left: [], stations }))).toEqual([]);
+    expect(part(makeOrder({ status: "preparing", left: ["hot"], stations }))).toEqual([]);
+  });
+});
+
+it("lets items be taken off a round while it is being made and not paid for", () => {
+  const can = (order: OrderDetails) => canCancelItems(asOpen(order));
+  const round = (over: Partial<OrderDetails> = {}) => makeRound(table, { startedAt: 1, ...over });
+  expect(can(round())).toBe(true);
+  expect(can(makeRound(table))).toBe(true);
+  expect(can(round({ left: [] }))).toBe(false);
+  expect(can(round({ status: "ready" }))).toBe(false);
+  expect(can(round({ desk: { ...round().desk!, billPaid: true } }))).toBe(false);
+  expect(canCancelItems({ ...asOpen(round()), desk: null })).toBe(false);
+  expect(can(makeOrder({ status: "preparing" }))).toBe(false);
+});
+
 describe("what staff do next", () => {
   const steps = (role: StaffRole, order: OrderDetails) =>
     nextStep(order, (permission) => roleCan(role, permission));
@@ -305,6 +430,26 @@ describe("what staff do next", () => {
     ["a new pickup", makeOrder(), "preparing", "preparing"],
     ["a new delivery", makeDelivery(), "preparing", "preparing"],
     ["one being made", makeRound(table, { startedAt: 1 }), "ready", "ready"],
+    // For a few seconds that can still be taken back.
+    [
+      "one just marked ready",
+      makeRound(table, { startedAt: 1, left: [], stations: [pressed("drinks", "p", true)] }),
+      "undo",
+      "undo",
+    ],
+    [
+      "one that will be ready in a moment",
+      makeRound(table, { startedAt: 1, left: [], stations: [pressed("drinks")] }),
+      null,
+      null,
+    ],
+    // One station's part does not stop the others.
+    [
+      "one that a station has finished",
+      makeRound(table, { startedAt: 1, left: ["hot"], stations: [pressed("drinks", "p", true)] }),
+      "ready",
+      "ready",
+    ],
     ["a round that is ready", makeRound(table, { status: "ready" }), "done", null],
     ["a pickup that is ready", makeOrder({ status: "ready" }), "done", null],
     // A rider takes it on, which staff have no step for.

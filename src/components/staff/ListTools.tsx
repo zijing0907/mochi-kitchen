@@ -41,7 +41,7 @@ export function SearchBox({
         enterKeyHint="search"
         className={cn(
           field,
-          "border-border bg-card pr-2 pl-10.5 text-base placeholder:text-muted-foreground @max-[17.5rem]:pl-3",
+          "border-border bg-card pr-2 pl-10.5 text-base text-ellipsis placeholder:text-muted-foreground @max-[17.5rem]:pl-3",
         )}
       />
     </label>

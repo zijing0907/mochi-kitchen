@@ -2,13 +2,13 @@ import { defaultChoices, lineKey, parseLineKey, unitPrice, type Choices } from "
 import { DELIVERY_STEPS } from "./delivery";
 import type { Text } from "./i18n";
 import type { Dish } from "./menu";
-import type { Order } from "./order-types";
+import { isBilled, type Order } from "./order-types";
 import { MYT, mytDayStart } from "./pickup";
 import type { OrderLine } from "./pricing";
 
 export const HISTORY_TABS = ["ongoing", "completed", "cancelled"] as const;
 export type HistoryTab = (typeof HISTORY_TABS)[number];
-export const HISTORY_MODES = ["all", "dinein", "pickup", "delivery"] as const;
+export const HISTORY_MODES = ["all", "dinein", "takeaway", "pickup", "delivery"] as const;
 export type HistoryMode = (typeof HISTORY_MODES)[number];
 export const HISTORY_RANGES = ["all", "today", "7d", "30d", "90d"] as const;
 export type HistoryRange = (typeof HISTORY_RANGES)[number];
@@ -41,6 +41,7 @@ export type PaymentEntry = {
   orderId: string;
   method: string;
   outcome: string;
+  /** In sen. */
   amount: number;
   reference: string | null;
   at: number;
@@ -84,7 +85,11 @@ export function groupTab(group: OrderGroup): HistoryTab {
   return "completed";
 }
 
-/** What an entry adds up to; cancelled rounds of a visit are left out. */
+/** The orders of an entry that count; cancelled rounds of a visit are left out. */
+export const countedOrders = ({ orders }: OrderGroup): Order[] =>
+  orders.length > 1 ? orders.filter(isBilled) : orders;
+
+/** What an entry adds up to. */
 export function groupTotals(group: OrderGroup): {
   subtotal: number;
   discount: number;
@@ -93,9 +98,7 @@ export function groupTotals(group: OrderGroup): {
   items: number;
 } {
   const totals = { subtotal: 0, discount: 0, deliveryFee: 0, total: 0, items: 0 };
-  const counted =
-    group.orders.length > 1 ? group.orders.filter((o) => o.status !== "cancelled") : group.orders;
-  for (const order of counted) {
+  for (const order of countedOrders(group)) {
     totals.subtotal += order.subtotal;
     totals.discount += order.discount;
     totals.deliveryFee += order.deliveryFee;
@@ -103,6 +106,13 @@ export function groupTotals(group: OrderGroup): {
     totals.items += order.lines.reduce((sum, line) => sum + line.qty, 0);
   }
   return totals;
+}
+
+/** How much of what was paid for an entry has been given back. */
+export function refundOf(group: OrderGroup): "none" | "some" | "all" {
+  const orders = countedOrders(group);
+  if (orders.length > 0 && orders.every((o) => o.payment === "refunded")) return "all";
+  return orders.some((o) => o.refundedSen > 0) ? "some" : "none";
 }
 
 /** The Malaysia-time month of an instant, e.g. "2026-12". */
@@ -131,10 +141,13 @@ export function byMonth(groups: readonly OrderGroup[]): { month: string; groups:
 
 /**
  * Whether an entry has a receipt, and of which kind. Only money that was actually taken gets one:
- * a paid or refunded online order, or a dining visit paid at the counter. Unpaid never does.
+ * a paid or refunded order, or a dining visit paid at the counter. Unpaid never does.
  */
 export function receiptKind(group: OrderGroup): "paid" | "refunded" | null {
-  if (group.visit) return group.visit.paid ? "paid" : null;
+  if (group.visit) {
+    if (!group.visit.paid) return null;
+    return refundOf(group) === "all" ? "refunded" : "paid";
+  }
   const order = group.orders[0];
   if (!order) return null;
   if (order.payment === "paid") return "paid";
@@ -247,7 +260,7 @@ export function progressOf(
   const steps: readonly string[] =
     order.mode === "delivery"
       ? DELIVERY_STEPS
-      : order.mode === "pickup"
+      : order.mode === "pickup" || order.mode === "takeaway"
         ? [order.when === "scheduled" ? "scheduled" : "confirmed", "preparing", "ready", "done"]
         : ["preparing", "ready", "done"];
   const at = steps.indexOf(order.status);

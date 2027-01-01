@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { OrderDrawer } from "./OrderDrawer";
 import { OrderSound } from "./OrderSound";
 import { OrderSteps } from "./OrderSteps";
+import { ReadyNews } from "./ReadyNews";
 import { partClass, partIcon, SideBrand, SideMenu } from "./SideMenu";
 import { TopBar } from "./TopBar";
 import { UnsavedProvider } from "./Unsaved";
@@ -57,6 +58,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   return (
     <UnsavedProvider>
       <OrderSound>
+        <ReadyNews />
         <OrderSteps>
           <Frame side={<SideMenu />} bar={<TopBar />}>
             {role ? children : <NoBranch />}

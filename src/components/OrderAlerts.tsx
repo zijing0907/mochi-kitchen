@@ -25,7 +25,8 @@ export function OrderAlerts() {
       const was = before.get(order.id);
       if (!was || was === order.status) continue;
       const label = `#${order.pickupNo ?? order.orderNo}`;
-      if (order.mode === "pickup" && order.status === "ready") toast.success(tn("alertReady", label));
+      const collected = order.mode === "pickup" || order.mode === "takeaway";
+      if (collected && order.status === "ready") toast.success(tn("alertReady", label));
       else if (order.mode === "delivery" && order.status === "arrived") {
         toast.success(tn("alertArrived", label));
       } else if (order.mode === "delivery" && order.status === "done") {

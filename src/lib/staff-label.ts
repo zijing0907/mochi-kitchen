@@ -2,6 +2,8 @@ import { useCallback } from "react";
 
 import { useI18n, type Key } from "./i18n";
 import type { Mode } from "./menu";
+import type { Station } from "./kitchen";
+import { calledNo } from "./order-types";
 import { mytDay, MYT } from "./pickup";
 import type { StaffOrder, StaffRole } from "./staff";
 import { useDesk } from "./staff-desk";
@@ -22,7 +24,10 @@ export function useRoleLabel(): (role: StaffRole | "staff") => string {
   return useCallback((role) => t(ROLES[role]), [t]);
 }
 
-/** A branch as its own people call it, without the café's name: "Bangsar". null is the whole café. */
+/** A branch's name without the café's own: "Bangsar". */
+export const shortBranch = (name: string): string => name.replace(/^(Mochi's|麻薯( ·)?) /, "");
+
+/** A branch as its own people call it: "Bangsar". null is the whole café. */
 export function useBranchLabel(): (branchId: string | null) => string {
   const { t, pick } = useI18n();
   const { branches } = useStore();
@@ -30,7 +35,7 @@ export function useBranchLabel(): (branchId: string | null) => string {
     (branchId) => {
       if (branchId === null) return t("allBranches");
       const branch = branches.find((b) => b.id === branchId);
-      return branch ? pick(branch.name).replace(/^(Mochi's|麻薯( ·)?) /, "") : "…";
+      return branch ? shortBranch(pick(branch.name)) : "…";
     },
     [t, pick, branches],
   );
@@ -64,6 +69,14 @@ export function useClock(): (at: number) => string {
       }),
     [lang],
   );
+}
+
+/** A day and a time that are written down: "30 Dec 2026, 12:42 PM". */
+export function useStamp(): (at: number) => string {
+  const { fill } = useI18n();
+  const date = useDate(true);
+  const clock = useClock();
+  return (at) => fill("dateTime", { date: date(at), time: clock(at) });
 }
 
 /** The same with its day, unless that is today: "Tomorrow 9:30 AM". */
@@ -101,6 +114,7 @@ const MODES: Record<Mode, Key> = {
   dinein: "modeDinein",
   pickup: "modePickup",
   delivery: "delivery",
+  takeaway: "takeaway",
   express: "express",
 };
 /** What a kind of order is called on the staff pages: "Dine-in". */
@@ -109,9 +123,24 @@ export function useModeLabel(): (mode: Mode) => string {
   return useCallback((mode) => t(MODES[mode]), [t]);
 }
 
+export const STATION_NAMES: Record<Station, Key> = {
+  drinks: "stationDrinks",
+  bakery: "stationBakery",
+  hot: "stationHot",
+};
+/** Stations in the middle of a sentence: "drinks, hot food". */
+export function useStations(): (stations: readonly Station[]) => string {
+  const { t, lang } = useI18n();
+  return useCallback(
+    (stations) =>
+      stations.map((one) => t(STATION_NAMES[one]).toLowerCase()).join(lang === "zh" ? "、" : ", "),
+    [t, lang],
+  );
+}
+
 type Named = Pick<StaffOrder, "mode" | "tableNo" | "pickupNo" | "orderNo" | "branchId">;
 /**
- * What an order is called at the branch: "Table A03", "Pickup P052" or "Delivery #0048". Among those of
+ * What an order is called at the branch: "Table A03", "Pickup P052", "Takeaway T012" or "Delivery #0048". Among those of
  * the whole café it also says at which branch, because each may have an A03 and a P052; `short` leaves
  * that out, for where it has a place of its own.
  */
@@ -124,7 +153,7 @@ export function useOrderName(short = false): (order: Named) => string {
     ({ mode, tableNo, pickupNo, orderNo, branchId }) => {
       const name = tableNo
         ? tn("table", tableNo)
-        : `${modeLabel(mode)} ${pickupNo ?? `#${orderNo.slice(orderNo.lastIndexOf("-") + 1)}`}`;
+        : `${modeLabel(mode)} ${calledNo({ mode, tableNo, pickupNo, orderNo })}`;
       return !short && here === null && branchId ? `${name} · ${branchLabel(branchId)}` : name;
     },
     [tn, modeLabel, branchLabel, here, short],

@@ -13,7 +13,7 @@ import type {
   SaveAddressResult,
   SyncResult,
 } from "./order-types";
-import { readOrder, REFUSALS, toOrder } from "./orders.server";
+import { cancelRefused, readOrder, REFUSALS, toOrder } from "./orders.server";
 import { toMyMobile } from "./pickup";
 import { priceCart } from "./pricing";
 
@@ -171,10 +171,7 @@ export async function cancelDeliveryOrder(input: {
     p_guest_token: input.guestToken as string,
     p_reason: input.reason as string,
   });
-  if (error) {
-    console.error("cancel_delivery_order failed", error);
-    return { ok: false, error: "failed" };
-  }
+  if (error) return cancelRefused(error);
   if (data === "cancelled" || data === "already_cancelled") {
     const order = await readOrder(input.orderId);
     return order ? { ok: true, order } : { ok: false, error: "failed" };

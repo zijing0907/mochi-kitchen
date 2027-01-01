@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import { readDeliveryRules } from "./branches.server";
+import { cartSchema } from "./cart-schema";
 import { ADDRESS_LABELS, DELIVERY_PREFS, type DeliveryRules, type FoundPlace } from "./delivery";
 import {
   advanceDeliveries,
@@ -93,9 +94,6 @@ export const deleteAddress = createServerFn({ method: "POST" })
     ok: await deleteMemberAddress(context.userId, data.id),
   }));
 
-const cartSchema = z
-  .record(z.string().max(200), z.number().int().min(1).max(99))
-  .refine((cart) => Object.keys(cart).length <= 60, "Too many lines");
 // No branch, fee or total here: the server works those out from the map position and the cart.
 const deliveryFields = {
   cart: cartSchema,

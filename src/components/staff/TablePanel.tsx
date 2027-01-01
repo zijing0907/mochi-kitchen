@@ -1,3 +1,4 @@
+import { Banknote } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { LoadNote } from "@/components/LoadNote";
@@ -5,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useI18n, type Key } from "@/lib/i18n";
@@ -14,6 +16,7 @@ import { useBranchLabel, usePaceText, useSpan } from "@/lib/staff-label";
 import type { TableState, Watched, WatchedTable } from "@/lib/staff-watch";
 import { cn } from "@/lib/utils";
 
+import { useTakePayment } from "./counter/use-take-payment";
 import { CafeTable } from "./icons";
 import { OrderLink } from "./OrderLink";
 import { card, menu, menuItem, panelTitle } from "./styles";
@@ -155,6 +158,8 @@ function Tile({ table, now }: { table: WatchedTable; now: number }) {
   const { t, tn } = useI18n();
   const span = useSpan();
   const paceText = usePaceText();
+  const { can } = useDesk();
+  const takePayment = useTakePayment();
   const { state } = table;
   const { label, tile } = LOOKS[state];
   const guests = guestsAt(table);
@@ -218,6 +223,18 @@ function Tile({ table, now }: { table: WatchedTable; now: number }) {
                 </OrderLink>
               </DropdownMenuItem>
             ))}
+            {can("payments") && table.table.bills.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className={menuItem}
+                  onSelect={() => takePayment({ table: table.table.id }, table.table.branchId)}
+                >
+                  <Banknote aria-hidden="true" />
+                  {t("takePayment")}
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

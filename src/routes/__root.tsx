@@ -6,6 +6,7 @@ import {
   useMatches,
   useRouter,
   useLocation,
+  useNavigate,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -22,8 +23,9 @@ import { LinkBillSheet } from "@/components/LinkBillSheet";
 import { OrderModeSheet } from "@/components/OrderModeSheet";
 import { TabBar } from "@/components/TabBar";
 import { Toaster } from "@/components/ui/sonner";
-import { AuthProvider } from "@/lib/auth";
+import { AuthProvider, useAuth } from "@/lib/auth";
 import { I18nProvider, useI18n } from "@/lib/i18n";
+import { keepKitchen, KITCHEN_PAGE, useIsKitchen } from "@/lib/kitchen-mode";
 import { StoreProvider, useStore } from "@/lib/store";
 
 function NotFoundComponent() {
@@ -128,7 +130,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Patrick+Hand&family=ZCOOL+KuaiLe&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&family=Patrick+Hand&family=ZCOOL+KuaiLe&display=swap",
       },
     ],
   }),
@@ -158,6 +160,23 @@ function Page() {
   return <Outlet key={pageKey} />;
 }
 
+/** Leads every address back to the kitchen's display, for as long as this browser is one. */
+function KitchenGuard() {
+  const { pathname } = useLocation();
+  const { user, ready } = useAuth();
+  const navigate = useNavigate();
+  const held = useIsKitchen() && pathname !== KITCHEN_PAGE;
+  // Nobody is there any more: the tablet is locked, or whoever it was has signed out.
+  const over = pathname === "/staff/lock" || (pathname === "/staff/login" && ready && !user);
+  useEffect(() => {
+    if (!held) return;
+    if (over) keepKitchen(false);
+    else if (pathname !== "/staff/login")
+      void navigate({ to: KITCHEN_PAGE, replace: true, ignoreBlocker: true });
+  }, [held, over, pathname, navigate]);
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { pathname } = useLocation();
@@ -181,6 +200,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <AuthProvider>
+          <KitchenGuard />
           <StoreProvider>
             <NotificationProvider>
               {wide ? (

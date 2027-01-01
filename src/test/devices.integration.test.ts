@@ -608,7 +608,7 @@ describe.skipIf(!enabled)("shared tablets", () => {
       const shown = (await orders(desk, at("bangsar")))?.find((o) => o.id === id);
       expect(shown).toMatchObject({ desk: null });
       expect(await (await team()).readTeam(desk, at("bangsar"))).toBeNull();
-      expect(await move(desk, id, "ready")).toBe("moved");
+      expect(await move(desk, id, "preparing")).toBe("moved");
       expect(await move(desk, id, "done")).toBe("forbidden");
     });
 
@@ -827,7 +827,7 @@ describe.skipIf(!enabled)("shared tablets", () => {
         { branchId: at("bangsar"), role: "kitchen" },
       ]);
       expect((await orders(desk, at("bangsar")))?.find((o) => o.id === id)?.desk).toBeNull();
-      expect(await move(desk, id, "ready")).toBe("moved");
+      expect(await move(desk, id, "preparing")).toBe("moved");
       expect(await move(desk, id, "done")).toBe("forbidden");
 
       await setPlace(cashier, "kitchen", false);

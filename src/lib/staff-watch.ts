@@ -1,25 +1,42 @@
+import type { Station } from "./kitchen";
 import type { OpenOrder, StaffTable } from "./staff";
 
 /**
- * How long something may take before it needs somebody, in minutes. The only place to change that: the
- * order list, the cards, the alerts and the tables all go by it.
+ * How long an order may take until it is made, in minutes: from `warn` on it is yellow, from `late` on it is
+ * late and red. Each branch has its own, and all pages go by them, the kitchen display too.
  */
-export const LIMITS = {
-  /** A new order nobody has started on. A booked one counts from when it should be started. */
-  waiting: 5,
-  /** Past the time an order should have been ready. */
-  overdue: 1,
-  /** Ready for a table, and not served. */
+export type Limits = { warn: number; late: number };
+/** Used only until the branch's own are known. */
+export const USUAL_LIMITS: Limits = { warn: 8, late: 15 };
+export const MAX_LATE = 120;
+
+/** How long something that is ready may wait before it needs somebody, in minutes. Only the desk looks after that. */
+export const READY_LIMITS = {
+  /** For a table, and not served. */
   unserved: 5,
-  /** Ready, and nobody came to collect it. */
+  /** Nobody came to collect it. */
   uncollected: 15,
-  /** Ready, and no rider took it. */
+  /** No rider took it. */
   undispatched: 10,
 } as const;
 
 const MINUTE = 60_000;
-/** Used only until the branch's own time is known. */
-const USUAL_PREP = 15;
+
+/** How long an order has been in the kitchen's queue, against its branch's limits. */
+export type Timing = {
+  minutes: number;
+  /** For how many minutes it has been late; null while it is not. */
+  late: number | null;
+  tone: "calm" | "warn" | "urgent";
+};
+export function timingOf(from: number, { warn, late }: Limits, now: number): Timing {
+  const minutes = Math.max(0, Math.floor((now - from) / MINUTE));
+  return {
+    minutes,
+    late: minutes >= late ? minutes - late : null,
+    tone: minutes >= late ? "urgent" : minutes >= warn ? "warn" : "calm",
+  };
+}
 
 export type Stage =
   | "later"
@@ -49,79 +66,70 @@ export type Watched = { order: OpenOrder; pace: Pace };
 const RANK = { urgent: 0, warn: 1, waiting: 2, serve: 3, preparing: 4, ready: 5, later: 6 };
 
 /**
- * `usualPrep` is how long the branch takes for an order. The desk also looks after what is ready; for
- * the kitchen that is finished.
+ * Until an order is made, its time runs from when it came to the kitchen, whether somebody has started on it
+ * or not. The desk also looks after what is ready; for the kitchen that is finished.
  */
-export function paceOf(
-  order: OpenOrder,
-  usualPrep: number | undefined,
-  atDesk: boolean,
-  now: number,
-): Pace {
-  const prep = (order.prepMinutes ?? usualPrep ?? USUAL_PREP) * MINUTE;
-  const minutes = (from: number) => Math.max(0, Math.floor((now - from) / MINUTE));
+export function paceOf(order: OpenOrder, limits: Limits, atDesk: boolean, now: number): Pace {
   const past = (from: number, limit: number) => from + limit * MINUTE;
-  const pace = (stage: Stage, from: number, rank: number, moment: number, over?: Pace["tone"]) => ({
+  const pace = (
+    stage: Stage,
+    minutes: number,
+    rank: number,
+    moment: number,
+    tone: Pace["tone"] = "calm",
+  ): Pace => ({
     stage,
-    minutes: minutes(from),
-    tone: over ?? "calm",
+    minutes,
+    tone,
     startAt: null,
-    rank: over && over !== "calm" ? RANK[over] : rank,
+    rank: tone === "calm" ? rank : RANK[tone],
     moment,
   });
 
-  if (order.isNew) {
+  if (order.isNew || order.status === "preparing") {
     const booked = order.when === "scheduled" && order.collectAt !== null;
-    if (booked) {
-      const startAt = order.collectAt! - prep;
-      if (now < startAt) return { ...pace("later", now, RANK.later, startAt), startAt };
-      const due = Math.max(startAt, order.since);
-      const limit = past(due, LIMITS.waiting);
-      return { ...pace("due", due, RANK.warn, limit, now >= limit ? "urgent" : "warn"), startAt };
-    }
-    const limit = past(order.since, LIMITS.waiting);
-    return now >= limit
-      ? pace("waiting", order.since, RANK.urgent, limit, "urgent")
-      : pace("waiting", order.since, RANK.waiting, order.since);
+    // A booked one comes to the kitchen just so early that it is late when its time has come.
+    const from = booked ? past(order.collectAt!, -limits.late) : order.since;
+    const startAt = booked ? from : null;
+    if (booked && order.isNew && now < from)
+      return { ...pace("later", 0, RANK.later, from), startAt };
+    const { minutes, late, tone } = timingOf(from, limits, now);
+    const moment =
+      tone === "calm" ? from : past(from, tone === "urgent" ? limits.late : limits.warn);
+    if (order.isNew)
+      return booked
+        ? { ...pace("due", late ?? minutes, RANK.waiting, moment, tone), startAt }
+        : pace("waiting", minutes, RANK.waiting, moment, tone);
+    return late === null
+      ? pace("preparing", minutes, RANK.preparing, moment, tone)
+      : pace("overdue", late, RANK.preparing, moment, tone);
   }
 
-  if (order.status === "preparing") {
-    const started = order.startedAt ?? order.since;
-    // A customer who collects was told a time. Everyone else gets it once it is made.
-    const due = order.mode === "pickup" && order.collectAt ? order.collectAt : started + prep;
-    const limit = past(due, LIMITS.overdue);
-    return now >= limit
-      ? pace("overdue", due, RANK.urgent, limit, "urgent")
-      : pace("preparing", started, RANK.preparing, due);
-  }
-
+  const since = (from: number) => timingOf(from, limits, now).minutes;
   const ready = order.readyAt ?? order.since;
   const atTable = order.mode === "dinein";
   if (atDesk) {
-    const [stage, from]: [Exclude<keyof typeof LIMITS, "waiting" | "overdue">, number] = atTable
+    const [stage, from]: [keyof typeof READY_LIMITS, number] = atTable
       ? ["unserved", ready]
       : order.mode === "delivery"
         ? ["undispatched", ready]
         : // Nobody is late before the time they were told.
           ["uncollected", Math.max(ready, order.collectAt ?? 0)];
-    const limit = past(from, LIMITS[stage]);
-    if (now >= limit) return pace(stage, from, RANK.warn, limit, "warn");
+    const limit = past(from, READY_LIMITS[stage]);
+    if (now >= limit) return pace(stage, since(from), RANK.warn, limit, "warn");
   }
-  return pace("ready", ready, atTable && atDesk ? RANK.serve : RANK.ready, ready);
+  return pace("ready", since(ready), atTable && atDesk ? RANK.serve : RANK.ready, ready);
 }
 
-/** The orders with how each is doing, most pressing first. */
+/** The orders with how each is doing, most pressing first. `limits` are those of each branch. */
 export function watch(
   orders: readonly OpenOrder[],
-  prepAt: (branchId: string | null) => number | undefined,
+  limits: Readonly<Record<string, Limits>>,
   atDesk: boolean,
   now: number,
 ): Watched[] {
   return orders
-    .map((order) => ({
-      order,
-      pace: paceOf(order, prepAt(order.branchId), atDesk, now),
-    }))
+    .map((order) => ({ order, pace: paceOf(order, limitsAt(limits, order), atDesk, now) }))
     .sort(
       (a, b) =>
         a.pace.rank - b.pace.rank ||
@@ -130,6 +138,10 @@ export function watch(
         a.order.id.localeCompare(b.order.id),
     );
 }
+export const limitsAt = (
+  limits: Readonly<Record<string, Limits>>,
+  { branchId }: Pick<OpenOrder, "branchId">,
+): Limits => limits[branchId ?? ""] ?? USUAL_LIMITS;
 
 export const needsSomebody = ({ pace }: Watched): boolean => pace.tone !== "calm";
 
@@ -142,7 +154,7 @@ export type OrderState = (typeof ORDER_STATES)[number];
 export const stateOf = ({ order: { isNew, status }, pace: { stage } }: Watched): OrderState =>
   stage === "later" ? "scheduled" : isNew ? "new" : status === "ready" ? "ready" : "preparing";
 
-export const SHOWN_MODES = ["dinein", "pickup", "delivery"] as const;
+export const SHOWN_MODES = ["dinein", "takeaway", "pickup", "delivery"] as const;
 export type ShownMode = (typeof SHOWN_MODES)[number];
 /** Which orders a page shows; it stands in the address. Without a state, all there is something to do for now. */
 export type Shown = { show?: ShownMode | undefined; state?: OrderState | undefined };
@@ -156,16 +168,47 @@ export function isShown(watched: Watched, { show, state }: Shown): boolean {
   return (!show || watched.order.mode === show) && (state ? own === state : own !== "scheduled");
 }
 
+/** Something that the kitchen finished: these stations' part of an order, or (null) all of it. */
+export type ReadyNews = { id: string; order: OpenOrder; stations: Station[] | null };
+/**
+ * What there is to serve or hand over, for the desk to hear of: at a table each station by itself, and any other
+ * order only as a whole. What can still be taken back is not among it.
+ */
+export function readyNews(orders: readonly OpenOrder[]): ReadyNews[] {
+  return orders.flatMap((order): ReadyNews[] => {
+    const whole = order.status === "ready";
+    if (order.mode !== "dinein")
+      return whole ? [{ id: `${order.id} ${order.readyAt}`, order, stations: null }] : [];
+    const settled = order.stations.filter((press) => press.settled);
+    const presses = [...new Set(settled.map(({ press }) => press))];
+    return presses.map((id) => ({
+      id,
+      order,
+      stations:
+        whole && presses.length === 1
+          ? null
+          : settled.filter(({ press }) => press === id).map(({ station }) => station),
+    }));
+  });
+}
+/** The stations that have finished their part of a table's round while others are still busy with it. */
+export const readyPart = ({ mode, left, stations }: OpenOrder): Station[] =>
+  mode === "dinein" && left.length > 0
+    ? stations.filter(({ settled }) => settled).map(({ station }) => station)
+    : [];
+
 export type Summary = {
   /** `later` are the booked ones that nobody has to start on yet; they are not in the count. */
   new: { count: number; oldest: number | null; late: boolean; later: number };
   preparing: { count: number; overdue: number };
-  ready: { count: number; pickup: number; dinein: number };
+  /** `collect` are those that somebody comes to the counter for. */
+  ready: { count: number; collect: number; dinein: number };
 };
 export function summarise(watched: readonly Watched[]): Summary {
   const of = (state: OrderState) => watched.filter((one) => stateOf(one) === state);
   const [fresh, preparing, ready] = [of("new"), of("preparing"), of("ready")];
-  const collected = (mode: ShownMode) => ready.filter(({ order }) => order.mode === mode).length;
+  const readyFor = (...modes: ShownMode[]) =>
+    ready.filter(({ order }) => modes.some((mode) => mode === order.mode)).length;
   return {
     new: {
       count: fresh.length,
@@ -177,7 +220,11 @@ export function summarise(watched: readonly Watched[]): Summary {
       count: preparing.length,
       overdue: preparing.filter(({ pace }) => pace.stage === "overdue").length,
     },
-    ready: { count: ready.length, pickup: collected("pickup"), dinein: collected("dinein") },
+    ready: {
+      count: ready.length,
+      collect: readyFor("pickup", "takeaway"),
+      dinein: readyFor("dinein"),
+    },
   };
 }
 

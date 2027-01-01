@@ -20,6 +20,7 @@ import { useAuth } from "@/lib/auth";
 import { formatAddress } from "@/lib/delivery";
 import { useI18n } from "@/lib/i18n";
 import { useLoad } from "@/lib/load";
+import { PAID_WITH } from "@/lib/menu";
 import {
   groupTotals,
   mergeLines,
@@ -27,8 +28,8 @@ import {
   type OrderDetail,
 } from "@/lib/order-history";
 import { useStatusLabel } from "@/lib/order-label";
-import { cancellable, inProgress, type Order } from "@/lib/order-types";
-import { MYT, rm } from "@/lib/pickup";
+import { cancellable, inProgress, soldNo, type Order } from "@/lib/order-types";
+import { MYT, rm, rmSen } from "@/lib/pickup";
 import { DETAIL_KEY, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/order/$orderId")({
@@ -126,6 +127,7 @@ function Details({ detail }: { detail: OrderDetail }) {
   const totals = groupTotals(group);
   const working = orders.find((o) => inProgress(o.status)) ?? order;
   const online = order.mode === "pickup" || order.mode === "delivery";
+  const comesFor = order.pickupNo ?? soldNo(order);
   const awaiting = order.status === "awaiting_payment";
   const cancelled = order.status === "cancelled";
   const failed = order.status === "delivery_failed";
@@ -135,6 +137,7 @@ function Details({ detail }: { detail: OrderDetail }) {
   const branchAddress = order.branchWas?.address ?? branch?.address ?? null;
   const receipt = receiptKind(group);
   const refunds = payments.filter((p) => p.outcome === "refunded");
+  const payment = paymentLabel(group);
   const atThisTable = visit !== null && dining !== null && bill?.id === visit.id;
 
   const when = (at: number) =>
@@ -187,12 +190,12 @@ function Details({ detail }: { detail: OrderDetail }) {
           >
             {statusLabel(working)}
           </span>
-          {paymentLabel(order, visit) && (
+          {payment && (
             <span
               className="rounded-full border border-ink/20 px-3 py-0.5"
               data-testid="detail-payment"
             >
-              {paymentLabel(order, visit)}
+              {payment}
             </span>
           )}
         </p>
@@ -213,9 +216,11 @@ function Details({ detail }: { detail: OrderDetail }) {
           {t(
             order.cancelReason === "payment_expired"
               ? "paymentExpiredNote"
-              : order.payment === "refunded"
-                ? "cancelledRefundNote"
-                : "cancelledNote",
+              : order.payment !== "refunded"
+                ? "cancelledNote"
+                : online
+                  ? "cancelledRefundNote"
+                  : "cancelledPaidBack",
           )}
         </p>
       )}
@@ -256,7 +261,7 @@ function Details({ detail }: { detail: OrderDetail }) {
           {order.cancelledAt !== null && row(t("cancelledAtLabel"), when(order.cancelledAt))}
           {order.cancelReason &&
             row(t("cancelReasonLabel"), t(`reason_${order.cancelReason}`), "detail-reason")}
-          {order.pickupNo && row(t("pickupNumber"), order.pickupNo)}
+          {comesFor && row(t("pickupNumber"), comesFor)}
           {order.collectAt !== null && row(t("pickupTime"), when(order.collectAt))}
           {order.paymentMethod && row(t("payMethod"), t(order.paymentMethod))}
           {order.customerName &&
@@ -270,7 +275,13 @@ function Details({ detail }: { detail: OrderDetail }) {
         {branchName && !order.tableNo && (
           <div className="mt-3 border-t border-border pt-3 text-xs">
             <p className="text-[11px] text-muted-foreground">
-              {t(order.mode === "delivery" ? "deliveredFromBranch" : "pickupStore")}
+              {t(
+                order.mode === "delivery"
+                  ? "deliveredFromBranch"
+                  : order.mode === "takeaway"
+                    ? "branchLabel"
+                    : "pickupStore",
+              )}
             </p>
             <p className="font-bold" data-testid="detail-branch">
               {pick(branchName)}
@@ -368,7 +379,7 @@ function Details({ detail }: { detail: OrderDetail }) {
                 </span>
                 <span className="text-right font-bold">
                   {p.outcome === "refunded" ? "−" : ""}
-                  {rm(p.amount)}
+                  {rmSen(p.amount)}
                 </span>
               </li>
             ))}
@@ -379,16 +390,9 @@ function Details({ detail }: { detail: OrderDetail }) {
               className="mt-3 space-y-1 border-t border-border pt-3 text-xs"
               data-testid="refund-info"
             >
-              {row(t("refundAmount"), rm(p.amount), "refund-amount")}
+              {row(t("refundAmount"), rmSen(p.amount), "refund-amount")}
               {row(t("refundDate"), when(p.at))}
-              {row(
-                t("refundTo"),
-                t(
-                  p.method === "tng" || p.method === "duitnow" || p.method === "fpx"
-                    ? p.method
-                    : "card",
-                ),
-              )}
+              {row(t("refundTo"), t(PAID_WITH.find((method) => method === p.method) ?? "card"))}
             </dl>
           ))}
         </section>

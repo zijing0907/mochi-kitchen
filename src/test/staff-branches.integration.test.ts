@@ -317,9 +317,9 @@ describe.skipIf(!enabled)("staff, branches and roles", () => {
       expect(await sees(cashier, at(bangsar))).not.toContain(loosely);
       expect(await sees(other, at(klcc))).not.toContain(placed);
       expect(await sees(admin, null)).toEqual(expect.arrayContaining([placed, loosely]));
-      expect(await move(cashier, loosely, "ready")).toBe("forbidden");
-      expect(await move(cashier, placed, "ready")).toBe("moved");
-      expect(await move(admin, loosely, "ready")).toBe("moved");
+      expect(await move(cashier, loosely, "preparing")).toBe("forbidden");
+      expect(await move(cashier, placed, "preparing")).toBe("moved");
+      expect(await move(admin, loosely, "preparing")).toBe("moved");
     });
 
     it("are moved only by people at that branch, and by the kitchen only while preparing", async () => {
@@ -434,7 +434,7 @@ describe.skipIf(!enabled)("staff, branches and roles", () => {
       ] as const) {
         expect(await sees(person, branchId)).toContain(own.id);
         expect(await sees(person, branchId)).not.toContain(other.id);
-        expect(await move(person, other.id, "ready")).toBe("forbidden");
+        expect(await move(person, other.id, "preparing")).toBe("forbidden");
       }
       const all = (await ordersFor(admin, null))!;
       for (const [{ id }, code] of [
@@ -443,8 +443,8 @@ describe.skipIf(!enabled)("staff, branches and roles", () => {
       ] as const) {
         expect(all.find((o) => o.id === id)).toMatchObject({ tableNo: "A01", branchId: at(code) });
       }
-      expect(await move(kitchen, here.id, "ready")).toBe("moved");
-      expect(await move(elsewhere, there.id, "ready")).toBe("moved");
+      expect(await move(kitchen, here.id, "preparing")).toBe("moved");
+      expect(await move(elsewhere, there.id, "preparing")).toBe("moved");
     });
 
     it("have rounds that are new until somebody at the branch starts on them, each once", async () => {
@@ -505,8 +505,10 @@ describe.skipIf(!enabled)("staff, branches and roles", () => {
       expect(second.sessionId).toBe(first.sessionId);
       await heard(3);
       expect(await news(kitchen, own)).toEqual([second.id]);
-      // Nobody has to say so first: what is ready is not new either.
-      expect(await move(kitchen, second.id, "ready")).toBe("moved");
+      // It cannot be ready before somebody has started on it.
+      expect(await move(kitchen, second.id, "ready")).toBe("changed");
+      expect(await news(cashier, own)).toEqual([second.id]);
+      expect(await move(kitchen, second.id, "preparing")).toBe("moved");
       expect(await news(cashier, own)).toEqual([]);
       await heard(4);
       void realtime.disconnect();

@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { canChime, chimeOnce, soundWanted, wakeChime } from "./chime";
@@ -13,7 +13,7 @@ import { deskShown, showDesk } from "./desk-shown";
 import { BEAT_MS, type DeviceState, type SharedDevice } from "./device";
 import { getDevice } from "./device.functions";
 import { STALE_ON_JOIN_MS, useLiveOrders, type RingReason } from "./live-orders";
-import { inTime, retryLoad } from "./load";
+import { inTime, isSilent, retryLoad, useOnline } from "./load";
 
 // What this browser is to the café: one of its shared tablets, or somebody's own. The server says so, and
 // who is at it. Locking is the one thing that happens here first, because it has to work without a
@@ -129,19 +129,6 @@ export const deviceHere = (queryClient: QueryClient): Promise<DeviceState | unde
     () => queryClient.getQueryData<DeviceState>(DEVICE_KEY),
   );
 
-const followOnline = (heard: () => void) => {
-  window.addEventListener("online", heard);
-  window.addEventListener("offline", heard);
-  return () => {
-    window.removeEventListener("online", heard);
-    window.removeEventListener("offline", heard);
-  };
-};
-
-type Tried = { dataUpdatedAt: number; errorUpdatedAt: number };
-/** Whether the last try got no answer. This stays so while it tries again. */
-const isSilent = ({ dataUpdatedAt, errorUpdatedAt }: Tried) => errorUpdatedAt > dataUpdatedAt;
-
 /** What this browser is, kept up to date while the page is open. */
 export function useDevice(): {
   /** Undefined until the first answer. */
@@ -184,11 +171,7 @@ export function useDevice(): {
     return () => window.removeEventListener("storage", heard);
   }, [queryClient]);
 
-  const online = useSyncExternalStore(
-    followOnline,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnline();
   return {
     device: query.data,
     reachable: online && !isSilent(query),

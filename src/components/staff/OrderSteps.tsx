@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, CookingPot, LoaderCircle } from "lucide-react";
+import { Check, CookingPot, LoaderCircle, Undo2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -14,6 +14,8 @@ import {
 import { toast } from "sonner";
 
 import { useI18n, type Key } from "@/lib/i18n";
+import { openPresses, type KitchenResult } from "@/lib/kitchen";
+import { undoKitchenReady } from "@/lib/kitchen.functions";
 import { inTime } from "@/lib/load";
 import { nextStep, type MoveResult, type OpenOrder, type StaffStep } from "@/lib/staff";
 import { updateOrderStatus } from "@/lib/staff.functions";
@@ -26,15 +28,17 @@ import { Ask } from "./dialogs";
 
 /** How long a button says that it worked. The next step has to wait for that, so a second tap never takes it. */
 const DONE_MS = 1_500;
+/** Shorter where it can be taken back, because there is little time for that. */
+const READY_MS = 700;
 /** A tap this soon after something changed under the finger was meant for what was there before. */
 export const SETTLE_MS = 400;
 
 /** What is happening to an order: its next step is being saved, or was saved a moment ago. */
-type Doing = { step: StaffStep; saved: boolean };
+type Doing = { step: StaffStep | "undo"; saved: boolean };
 type Steps = {
   doing: ReadonlyMap<string, Doing>;
-  /** Takes an order a step further, and asks first where that matters. */
-  take: (watched: Watched, step: StaffStep) => void;
+  /** Takes an order a step further, and asks first where that matters. Or takes back that it is ready. */
+  take: (watched: Watched, step: StaffStep | "undo") => void;
 };
 const StepsContext = createContext<Steps | null>(null);
 
@@ -44,11 +48,13 @@ export function useSteps(): Steps {
   return steps;
 }
 
-const TROUBLE: Record<Exclude<MoveResult, "moved">, Key> = {
+const TROUBLE: Record<Exclude<MoveResult | KitchenResult, "moved" | "done">, Key> = {
   changed: "orderChanged",
+  too_late: "undoTooLate",
   forbidden: "notAllowed",
   not_found: "orderMoveFailed",
   failed: "orderMoveFailed",
+  offline: "orderMoveFailed",
 };
 const isCollection = ({ mode }: OpenOrder, step: StaffStep) => step === "done" && mode !== "dinein";
 
@@ -59,6 +65,7 @@ export function OrderSteps({ children }: { children: ReactNode }) {
   const orderName = useOrderName();
   const queryClient = useQueryClient();
   const update = useServerFn(updateOrderStatus);
+  const takeBack = useServerFn(undoKitchenReady);
   const [doing, setDoing] = useState<Steps["doing"]>(new Map());
   const [asked, setAsked] = useState<{ watched: Watched; step: StaffStep; by: string } | null>(
     null,
@@ -77,27 +84,41 @@ export function OrderSteps({ children }: { children: ReactNode }) {
     [],
   );
 
+  /** Either is safe to send again: the same twice changes nothing. */
+  const send = useCallback(
+    async ({ id, stations }: OpenOrder, step: StaffStep | "undo") => {
+      if (step !== "undo") return update({ data: { id, status: step } });
+      let result: KitchenResult = "done";
+      for (const press of openPresses(stations)) {
+        const one = await takeBack({ data: { orderId: id, press } });
+        if (one !== "done") result = one;
+      }
+      return result;
+    },
+    [update, takeBack],
+  );
+
   const run = useCallback(
-    async ({ order }: Watched, step: StaffStep) => {
+    async ({ order }: Watched, step: StaffStep | "undo") => {
       const { id, mode } = order;
       if (busy.current.has(id)) return;
       busy.current.add(id);
       show(id, { step, saved: false });
       try {
-        // Safe to send again: the same step twice changes nothing.
-        const result = await inTime(update({ data: { id, status: step } })).catch(
-          (reason: unknown): MoveResult => {
-            console.error("Could not move the order", reason);
-            return "failed";
-          },
-        );
+        const result = await inTime(send(order, step)).catch((reason: unknown) => {
+          console.error("Could not move the order", reason);
+          return "failed" as const;
+        });
         // The staff member's own orders list shows the new status too.
         void queryClient.invalidateQueries({ queryKey: ["account"] });
-        if (result === "moved") {
+        if (result === "done") {
+          await refresh();
+        } else if (result === "moved") {
           show(id, { step, saved: true });
           if (step === "done")
             toast.success(tn(mode === "dinein" ? "nowServed" : "nowCollected", orderName(order)));
-          await Promise.all([refresh(), new Promise((resolve) => setTimeout(resolve, DONE_MS))]);
+          const shown = step === "ready" ? READY_MS : DONE_MS;
+          await Promise.all([refresh(), new Promise((resolve) => setTimeout(resolve, shown))]);
         } else {
           toast.error(t(navigator.onLine ? TROUBLE[result] : "staffOffline"));
           if (result === "forbidden") recheck();
@@ -108,14 +129,14 @@ export function OrderSteps({ children }: { children: ReactNode }) {
         show(id, null);
       }
     },
-    [show, update, queryClient, refresh, recheck, orderName, t, tn],
+    [show, send, queryClient, refresh, recheck, orderName, t, tn],
   );
 
   // Whoever asked may have lost this branch or role since, and what they saw there with it.
   const by = `${branchId} ${role}`;
   const take = useCallback(
-    (watched: Watched, step: StaffStep) => {
-      if (isCollection(watched.order, step) || watched.pace.stage === "later")
+    (watched: Watched, step: StaffStep | "undo") => {
+      if (step !== "undo" && (isCollection(watched.order, step) || watched.pace.stage === "later"))
         setAsked({ watched, step, by });
       else void run(watched, step);
     },
@@ -183,7 +204,7 @@ function AskFirst({
 
 /** In a narrow list, on an order's card, or in its details. */
 type Place = "row" | "card" | "details";
-const LABELS: Record<StaffStep, Record<Place | "saved", Key>> = {
+const LABELS: Record<StaffStep | "undo", Record<Place | "saved", Key>> = {
   preparing: {
     row: "startPreparing",
     card: "startPreparing",
@@ -197,7 +218,9 @@ const LABELS: Record<StaffStep, Record<Place | "saved", Key>> = {
     details: "confirmCollection",
     saved: "stepCollected",
   },
+  undo: { row: "undoReady", card: "undoReady", details: "undoReady", saved: "undoReady" },
 };
+const ICONS = { preparing: CookingPot, ready: Check, done: Check, undo: Undo2 };
 const SERVE = {
   row: "served",
   card: "markServed",
@@ -233,8 +256,8 @@ export function StepButton({
   const label = step === "done" && order.mode === "dinein" ? SERVE : LABELS[step];
   const inDetails = place === "details";
   // In a list, what is to be started stands out from what is only to be finished.
-  const main = inDetails || (step === "preparing" && pace.stage !== "later");
-  const Icon = step === "preparing" ? CookingPot : Check;
+  const main = step !== "undo" && (inDetails || (step === "preparing" && pace.stage !== "later"));
+  const Icon = ICONS[step];
   return (
     <button
       type="button"
@@ -265,7 +288,9 @@ export function StepButton({
         <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:hidden" />
       )}
       {now?.saved && <Check aria-hidden="true" className="size-5" strokeWidth={2.5} />}
-      {!now && inDetails && <Icon aria-hidden="true" className="size-6" />}
+      {!now && (inDetails || step === "undo") && (
+        <Icon aria-hidden="true" className={inDetails ? "size-6" : "size-5"} />
+      )}
       {t(label[now?.saved ? "saved" : place])}
     </button>
   );

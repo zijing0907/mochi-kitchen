@@ -580,15 +580,29 @@ describe.skipIf(!enabled)("the staff's overview", () => {
     it("never take an order back a step, and the slower one is told", async () => {
       const table = await newTable();
       const guest = newGuest();
+      const rounds: string[] = [];
       for (let turn = 0; turn < 6; turn++) {
         const { id } = await eat(table, { guest });
-        const [ready, started] = await Promise.all([
+        rounds.push(id);
+        // Nobody is finished with what nobody has started on.
+        expect(await moveOrder(cashier!.id, id, "ready")).toBe("changed");
+        expect(await moveOrder(kitchen!.id, id, "preparing")).toBe("moved");
+        const answers = await Promise.all([
           moveOrder(cashier!.id, id, "ready"),
           moveOrder(kitchen!.id, id, "preparing"),
+          moveOrder(kitchen!.id, id, "ready"),
         ]);
-        expect(ready).toBe("moved");
-        expect(["moved", "changed"]).toContain(started);
-        expect(await statusOf(id)).toBe("ready");
+        expect(answers).toEqual(["moved", "moved", "moved"]);
+      }
+      // It can be taken back for five seconds, and then never again this way.
+      await vi.waitFor(
+        async () => {
+          const open = (await openFor(cashier!, here))!;
+          for (const id of rounds) expect(open.find((o) => o.id === id)?.status).toBe("ready");
+        },
+        { timeout: 10_000, interval: 500 },
+      );
+      for (const id of rounds) {
         expect(await moveOrder(kitchen!.id, id, "preparing")).toBe("changed");
         expect(await statusOf(id)).toBe("ready");
       }

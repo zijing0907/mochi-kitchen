@@ -1,10 +1,10 @@
-import { CalendarClock, ChevronRight, StickyNote, type LucideIcon } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, StickyNote, type LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { useLineText } from "@/components/OrderParts";
 import { useI18n, type Key } from "@/lib/i18n";
 import { rm } from "@/lib/pickup";
-import type { OpenOrder, PastOrder } from "@/lib/staff";
+import { moneyOf, type MoneyState, type OpenOrder, type PastOrder } from "@/lib/staff";
 import { useDesk } from "@/lib/staff-desk";
 import {
   useBranchLabel,
@@ -12,8 +12,9 @@ import {
   useMoment,
   useOrderName,
   usePaceText,
+  useStations,
 } from "@/lib/staff-label";
-import type { Pace, Watched } from "@/lib/staff-watch";
+import { readyPart, type Pace, type Watched } from "@/lib/staff-watch";
 import { cn } from "@/lib/utils";
 
 import { PaceIcon, StaffModeIcon, StatePill, TONES } from "./order-parts";
@@ -140,13 +141,15 @@ function Cards({
   );
 }
 
-const PAYMENTS = {
-  paid: ["paidOnline", "text-good"],
+const PAID_ONLINE = ["paidOnline", "text-good"] as const;
+const MONEY: Record<MoneyState, readonly [Key, string]> = {
+  paid: ["paidState", "text-good"],
+  partly: ["partlyRefunded", "text-info"],
   refunded: ["refundedStamp", "text-info"],
-  pending: ["notPaid", "text-warn"],
+  unpaid: ["unpaid", "text-warn"],
   void: ["notPaid", "text-muted-foreground"],
-  offline: ["payAtCounter", "text-muted-foreground"],
-} as const satisfies Record<NonNullable<OpenOrder["desk"]>["payment"], readonly [Key, string]>;
+  unknown: ["payAtCounter", "text-muted-foreground"],
+};
 
 /** What a card says about its order. The kitchen is told nothing about money or the customer. */
 function useSays({ order, now }: CardProps) {
@@ -156,15 +159,12 @@ function useSays({ order, now }: CardProps) {
   const branchLabel = useBranchLabel();
   const modeLabel = useModeLabel();
   const moment = useMoment();
+  const stationNames = useStations();
   const { desk, mode, round, collectAt } = order;
-  const atTable = mode === "dinein";
-  const [paid, look] =
-    // A table's bill is one customer's own, and is paid at the counter.
-    atTable && desk && desk.billPaid !== null
-      ? desk.billPaid
-        ? (["paidState", "text-good"] as const)
-        : (["unpaid", "text-warn"] as const)
-      : PAYMENTS[desk?.payment ?? "offline"];
+  const part = stationNames(readyPart(order));
+  const state = moneyOf(order);
+  const online = mode === "pickup" || mode === "delivery";
+  const [paid, look] = online && state === "paid" ? PAID_ONLINE : MONEY[state];
   return {
     name: orderName(order),
     kind: modeLabel(mode),
@@ -173,6 +173,8 @@ function useSays({ order, now }: CardProps) {
     /** Most have one, so only the next ones say so. */
     round: round !== null && round > 1 ? tn("round", round) : null,
     bookedFor: order.when === "scheduled" && collectAt !== null ? moment(collectAt, now) : null,
+    /** What can be brought to the table already. */
+    part: part && tn("stationsReady", part.charAt(0).toUpperCase() + part.slice(1)),
     customer: desk && t(desk.guest ? "guestLabel" : "memberLabel"),
     money: desk && { total: rm(desk.total), paid: t(paid), look },
     list: (...parts: (string | null | false)[]) =>
@@ -194,7 +196,7 @@ const wholeCard =
 /** One line per order, with everything in columns. On a phone it is a small card. */
 function Row(props: CardProps) {
   const { order, time, later = false, action } = props;
-  const { name, kind, branch, round, bookedFor, customer, money, list } = useSays(props);
+  const { name, kind, branch, round, bookedFor, part, customer, money, list } = useSays(props);
   const { t, tn } = useI18n();
   const atTable = order.mode === "dinein";
   const about = list(
@@ -237,8 +239,13 @@ function Row(props: CardProps) {
       </OrderLink>
       <div className="flex min-w-0 items-center gap-2 [grid-area:items]">
         <Items lines={order.lines} room={2} options={!money && "beside"} className="flex-1" />
+        {part && (
+          <Tag icon={Check} look="good">
+            {part}
+          </Tag>
+        )}
         {order.remarks && (
-          <Tag icon={StickyNote} note>
+          <Tag icon={StickyNote} look="note">
             <span className="sr-only @min-[62rem]/page:not-sr-only">{t("hasNote")}</span>
           </Tag>
         )}
@@ -275,7 +282,7 @@ function Row(props: CardProps) {
 /** A card of its own for every order. All in a grid are as high as each other, with their buttons in line. */
 function Tile(props: CardProps) {
   const { order, time, later = false, action } = props;
-  const { name, branch, round, bookedFor, money } = useSays(props);
+  const { name, branch, round, bookedFor, part, money } = useSays(props);
   const { t } = useI18n();
   const line = time.tone === "urgent" ? "border-alert/20" : "border-line";
   return (
@@ -322,8 +329,13 @@ function Tile(props: CardProps) {
           {branch && <Tag>{branch}</Tag>}
           {round && <Tag>{round}</Tag>}
           {bookedFor && <Tag icon={CalendarClock}>{bookedFor}</Tag>}
+          {part && (
+            <Tag icon={Check} look="good">
+              {part}
+            </Tag>
+          )}
           {order.remarks && (
-            <Tag icon={StickyNote} note>
+            <Tag icon={StickyNote} look="note">
               {t("hasNote")}
             </Tag>
           )}
@@ -367,22 +379,27 @@ function Time({ text, tone, className }: CardProps["time"] & { className?: strin
   );
 }
 
+/** "note": the customer wrote something. "good": some of it is ready. */
+const TAG_LOOKS = {
+  plain: "bg-busy-soft text-busy",
+  note: "bg-warn-soft text-warn",
+  good: "bg-good-soft text-good",
+};
 /** Something worth knowing before the order is opened. */
 function Tag({
   icon: Icon,
-  note = false,
+  look = "plain",
   children,
 }: {
   icon?: LucideIcon;
-  /** The customer wrote something. */
-  note?: boolean;
+  look?: keyof typeof TAG_LOOKS;
   children: ReactNode;
 }) {
   return (
     <span
       className={cn(
         "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[0.82rem] font-bold whitespace-nowrap",
-        note ? "bg-warn-soft text-warn" : "bg-busy-soft text-busy",
+        TAG_LOOKS[look],
       )}
     >
       {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}

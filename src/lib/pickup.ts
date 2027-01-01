@@ -2,12 +2,18 @@ import type { Cart } from "./cart";
 import { parseLineKey } from "./cart";
 import type { Text } from "./i18n";
 
-/** Every price in the app is whole Malaysian Ringgit. `money(12)` is "12.00", `rm(12)` is "RM 12.00". */
+/**
+ * Every price is whole Malaysian Ringgit: `money(12)` is "12.00", `rm(12)` is "RM 12.00". What the counter takes
+ * and gives back is in sen, because it can be less than that: `rmSen(1775)` is "RM 17.75".
+ */
 export function money(amount: number): string {
   return amount.toFixed(2);
 }
 export function rm(amount: number): string {
   return `RM ${money(amount)}`;
+}
+export function rmSen(sen: number): string {
+  return rm(sen / 100);
 }
 
 export const MYT = "Asia/Kuala_Lumpur";

@@ -52,7 +52,7 @@ export function sortOf({ state, sort }: Pick<Listed, "state" | "sort">): Sort {
 }
 
 /** Names that stand in front of a number on the screen, so somebody may type them too. */
-const NAMES = /\b(TABLE|PICKUP|DELIVERY|ORDER)\b/g;
+const NAMES = /\b(TABLE|TAKEAWAY|PICKUP|DELIVERY|ORDER)\b/g;
 /**
  * The number somebody means, the way numbers are written: "table a03" is A03, and "#0047" is 0047.
  * null while they have not typed any; empty when no order goes by what they typed.
@@ -68,13 +68,22 @@ export function toNumber(typed: string | undefined): string | null {
  * database for the same in `readPastOrders`.
  */
 export function goesBy(
-  { orderNo, pickupNo, tableNo }: Pick<StaffOrder, "orderNo" | "pickupNo" | "tableNo">,
+  {
+    mode,
+    orderNo,
+    pickupNo,
+    tableNo,
+  }: Pick<StaffOrder, "mode" | "orderNo" | "pickupNo" | "tableNo">,
   number: string,
 ): boolean {
   if (!number) return false;
   const [, ofTheDay = ""] = orderNo.split("-");
+  // What the counter sold is called by the end of its own number, see `calledNo`.
+  const digits = mode === "takeaway" ? number.replace(/^T(?=\d+$)/, "") : number;
   return (
-    orderNo.startsWith(number) || [ofTheDay, pickupNo, tableNo].some((one) => one?.includes(number))
+    orderNo.startsWith(number) ||
+    ofTheDay.includes(digits) ||
+    [pickupNo, tableNo].some((one) => one?.includes(number))
   );
 }
 

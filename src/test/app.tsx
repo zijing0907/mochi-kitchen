@@ -2,6 +2,8 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 
+import type { CounterInfo, CounterMember, HeldOrder, HeldOrders } from "@/lib/counter";
+import type { CounterPayment, OpenBills, OpenTable, PaymentAction } from "@/lib/counter-pay";
 import type { DeliveryPlace, DeliveryRules } from "@/lib/delivery";
 import { showDesk } from "@/lib/desk-shown";
 import type {
@@ -15,9 +17,13 @@ import type {
 } from "@/lib/device";
 import type { Membership, MembershipRules } from "@/lib/membership";
 import type { Notification, NotificationFeed } from "@/lib/notifications";
+import type { KitchenBoard, KitchenOrder } from "@/lib/kitchen";
 import type { HistoryPage, OrderDetail } from "@/lib/order-history";
 import type { Account, GuestData, Order, SaveAddressResult, TableCheck } from "@/lib/order-types";
 import type { Branch } from "@/lib/pickup";
+import type { ReceiptCopy, ReceiptInfo } from "@/lib/receipt";
+import type { CopyRequest } from "@/lib/receipt.server";
+import type { RefundOrder } from "@/lib/refund";
 import type {
   BranchRole,
   CustomerBill,
@@ -33,6 +39,7 @@ import type {
   Wanted,
 } from "@/lib/staff";
 import { showApprover } from "@/lib/staff-device";
+import type { Limits } from "@/lib/staff-watch";
 import type { TicketDetail, TicketList, TicketSummary } from "@/lib/support";
 import { getRouter } from "@/router";
 import { routeTree } from "@/routeTree.gen";
@@ -41,7 +48,7 @@ import { Route as rootRoute } from "@/routes/__root";
 // The whole app runs in these tests: the real pages, tab bar, sheets, sign-in and store. Only what a
 // test run has no access to is a stand-in: the server, the sign-in service, the live connection, the
 // map and the camera. Nothing here reaches a network or a database.
-const { fake, ask, NoMap } = vi.hoisted(() => {
+const { fake, ask, whoWorks, NoMap } = vi.hoisted(() => {
   const fake = {
     session: null as { user: { id: string; email: string } } | null,
     listeners: new Set<(event: string, session: unknown) => void>(),
@@ -78,6 +85,7 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     saveAddress: vi.fn(),
     deleteAddress: vi.fn(),
     placePickup: vi.fn(),
+    cancelPickup: vi.fn(),
     placeRound: vi.fn(),
     sendTicket: vi.fn(),
     sendMessage: vi.fn(),
@@ -103,6 +111,8 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     staffTables: [] as unknown[],
     /** By how much the server's clock is ahead of this device's, in milliseconds. */
     clockAhead: 0,
+    /** How long an order may take at each branch; the usual where nothing is said. */
+    limits: {} as Record<string, Limits>,
     /** A customer's whole bill, by the id of any order on it. */
     customerBills: new Map<string, unknown>(),
     team: null as unknown,
@@ -131,6 +141,42 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
     authorise: vi.fn(),
     revokeDevice: vi.fn(),
     renameDevice: vi.fn(),
+    /** What the cashier's page knows about its branch, except how many orders are on hold. */
+    counter: null as unknown,
+    /** The members it can find, by the phone number or the code that was typed. */
+    counterMembers: new Map<string, unknown[]>(),
+    /** The orders on hold there, also the ones that no longer are. */
+    held: [] as unknown[],
+    sendToKitchen: vi.fn(),
+    holdOrder: vi.fn(),
+    resumeHeld: vi.fn(),
+    deleteHeld: vi.fn(),
+    /** The tables there with a bill to be paid, and the payments by their id. */
+    openTables: [] as unknown[],
+    payments: new Map<string, unknown>(),
+    startPayment: vi.fn(),
+    /** By the id of the payment, order or refund that they are of. */
+    receipts: new Map<string, unknown>(),
+    /** What was asked of the printer and the email, and what became of it. */
+    copies: [] as { id: string; request: object; copy: unknown }[],
+    /** What somebody does with a payment that is running, besides looking. */
+    actOnPayment: vi.fn(),
+    /** The order that money can be given back for. */
+    refundOrder: null as unknown,
+    askRefund: vi.fn(),
+    approveRefund: vi.fn(),
+    actOnRefund: vi.fn(),
+    /** What the kitchen's display gets, at whichever branch. */
+    kitchen: [] as unknown[],
+    markReady: vi.fn(),
+    undoReady: vi.fn(),
+    putBack: vi.fn(),
+    crossOff: vi.fn(),
+    seeNotices: vi.fn(),
+    enterKitchen: vi.fn(),
+    leaveKitchen: vi.fn(),
+    saveLimits: vi.fn(),
+    cancelItems: vi.fn(),
   };
   /** The server's answer to one kind of question, unless that is in trouble. */
   const ask =
@@ -144,11 +190,17 @@ const { fake, ask, NoMap } = vi.hoisted(() => {
       if (fake.late.has(what)) await fake.late.get(what);
       return known;
     };
+  /** At a shared tablet that is who is at it, whoever else is signed in there. */
+  const whoWorks = (): StaffMe | undefined => {
+    const device = fake.device as DeviceState;
+    if (device.status === "active") return device.desk?.me;
+    return fake.staff.get(fake.session?.user.id ?? "") as StaffMe | undefined;
+  };
   const NoMap = () => {
     if (fake.trouble.has("map")) throw new Error("The map could not be loaded");
     return null;
   };
-  return { fake, ask, NoMap };
+  return { fake, ask, whoWorks, NoMap };
 });
 export { fake };
 
@@ -202,14 +254,8 @@ vi.mock("@/lib/staff.functions", async (original) => {
   const { goesBy } = await import("@/lib/staff-list");
   type AtBranch = { data: { branchId: string | null } };
   type OneOrder = { data: { branchId: string | null; orderId: string } };
-  /** At a shared tablet that is who is at it, whoever else is signed in there. */
-  const me = (): StaffMe | undefined => {
-    const device = fake.device as DeviceState;
-    if (device.status === "active") return device.desk?.me;
-    return fake.staff.get(fake.session?.user.id ?? "") as StaffMe | undefined;
-  };
   const roleHere = ({ data }: AtBranch) => {
-    const who = me();
+    const who = whoWorks();
     return who ? roleAt(who, data.branchId) : null;
   };
   /** The orders someone may see at that branch, as much of each as their role gets; null for nobody's business. */
@@ -226,7 +272,7 @@ vi.mock("@/lib/staff.functions", async (original) => {
     ...(await original<object>()),
     checkStaffAccess: ask("access", (): StaffAccess => {
       if (fake.access) return fake.access as StaffAccess;
-      const who = me();
+      const who = whoWorks();
       return who ? { access: "granted", me: who } : { access: "denied" };
     }),
     // Like the database, these answer for one branch, and only to those who may do this there.
@@ -246,7 +292,7 @@ vi.mock("@/lib/staff.functions", async (original) => {
       const orders = ordersFor(request)
         ?.filter(isOpen)
         .map(({ money: _, rider: __, ...order }): OpenOrder => order);
-      return orders ? { at: Date.now() + fake.clockAhead, orders } : null;
+      return orders ? { at: Date.now() + fake.clockAhead, orders, limits: fake.limits } : null;
     }),
     getStaffOrder: ask("staffOrder", (request: OneOrder): OrderDetails | null => {
       const order = ordersFor(request)?.find(({ id }) => id === request.data.orderId);
@@ -284,10 +330,7 @@ vi.mock("@/lib/staff.functions", async (original) => {
 vi.mock("@/lib/device.functions", async () => {
   const { roleAt, roleCan } = await import("@/lib/staff");
   const looksAfter = (branchId: string | null): boolean => {
-    const device = fake.device as DeviceState;
-    const me = (
-      device.status === "active" ? device.desk?.me : fake.staff.get(fake.session?.user.id ?? "")
-    ) as StaffMe | undefined;
+    const me = whoWorks();
     return me !== undefined && roleCan(roleAt(me, branchId), "team");
   };
   return {
@@ -298,7 +341,12 @@ vi.mock("@/lib/device.functions", async () => {
       if (device.status !== "active") return device;
       const now = { ...device, desk: device.desk?.id === closed ? null : device.desk };
       fake.device = now;
-      return { ...now, news: !now.desk && listen ? [...fake.newCodes] : null };
+      return {
+        ...now,
+        // The kitchen's display does not lock by itself.
+        lockMinutes: now.desk?.kitchen ? null : now.lockMinutes,
+        news: !now.desk && listen ? [...fake.newCodes] : null,
+      };
     }),
     getDevices: ask(
       "devices",
@@ -329,6 +377,164 @@ vi.mock("@/lib/device.functions", async () => {
     renameSharedDevice: fake.renameDevice,
   };
 });
+vi.mock("@/lib/counter.functions", async () => {
+  const { roleAt, roleCan } = await import("@/lib/staff");
+  type AtBranch = { data: { branchId: string } };
+  type Search = { id: string } | { phone: string } | { code: string };
+  /** Like the database, it answers nobody who does not take orders at that branch. */
+  const forStaff =
+    <Request extends AtBranch, Answer>(answer: (request: Request) => Answer) =>
+    (request: Request): Answer | null => {
+      const me = whoWorks();
+      return me && roleCan(roleAt(me, request.data.branchId), "orders") ? answer(request) : null;
+    };
+  const onHold = () => (fake.held as HeldOrder[]).filter(({ ended }) => ended === null);
+  return {
+    getCounter: ask(
+      "counter",
+      forStaff((): CounterInfo => ({ ...(fake.counter as CounterInfo), held: onHold().length })),
+    ),
+    findMember: ask(
+      "member",
+      forStaff(({ data: { search } }: { data: { branchId: string; search: Search } }) => {
+        const members = fake.counterMembers as Map<string, CounterMember[]>;
+        if (!("id" in search)) return members.get(Object.values(search)[0]!) ?? [];
+        return [...members.values()]
+          .flat()
+          .filter(({ id }) => id === search.id)
+          .slice(0, 1);
+      }),
+    ),
+    getHeldOrders: ask(
+      "held",
+      forStaff((): HeldOrders => ({
+        at: Date.now() + fake.clockAhead,
+        held: onHold(),
+        ended: (fake.held as HeldOrder[]).filter(({ ended }) => ended !== null),
+      })),
+    ),
+    sendToKitchen: fake.sendToKitchen,
+    holdCounterOrder: fake.holdOrder,
+    resumeHeldOrder: fake.resumeHeld,
+    deleteHeldOrder: fake.deleteHeld,
+  };
+});
+vi.mock("@/lib/counter-pay.functions", async () => {
+  const { roleAt, roleCan } = await import("@/lib/staff");
+  const may = (branchId: string) => {
+    const me = whoWorks();
+    return !!me && roleCan(roleAt(me, branchId), "payments");
+  };
+  type Look = { data: { id: string; action: PaymentAction } };
+  const look = ask("payment", ({ data: { id } }: Look) => {
+    const payment = fake.payments.get(id) as CounterPayment | undefined;
+    return payment && may(payment.branchId) ? payment : null;
+  });
+  return {
+    getOpenBills: ask("bills", ({ data }: { data: { branchId: string } }): OpenBills | null =>
+      may(data.branchId)
+        ? { at: Date.now() + fake.clockAhead, tables: fake.openTables as OpenTable[] }
+        : null,
+    ),
+    startCounterPayment: fake.startPayment,
+    lookAtCounterPayment: (request: Look) =>
+      request.data.action === "look" ? look(request) : fake.actOnPayment(request),
+  };
+});
+vi.mock("@/lib/receipt.functions", async () => {
+  const { roleAt, roleCan } = await import("@/lib/staff");
+  const { maskEmail } = await import("@/lib/counter");
+  type Copy = { data: { what: Record<string, string> } & CopyRequest };
+  const known = (what: Record<string, string>) => {
+    const [id = ""] = Object.values(what);
+    const me = whoWorks();
+    const may = !!me && roleCan(roleAt(me, klcc.id), "payments");
+    return { id, info: may ? ((fake.receipts.get(id) as ReceiptInfo | undefined) ?? null) : null };
+  };
+  return {
+    getReceipt: ask("receipt", ({ data }: { data: { what: Record<string, string> } }) => {
+      const { id, info } = known(data.what);
+      const worked = fake.copies.flatMap(({ id: of, copy }) =>
+        of === id ? [copy as ReceiptCopy & { way: string }] : [],
+      );
+      const was = (way: string) => worked.some((copy) => copy.worked && copy.way === way);
+      return info && { ...info, copied: { print: was("print"), email: was("email") } };
+    }),
+    copyReceiptNow: ask("copy", ({ data }: Copy): ReceiptCopy | null => {
+      const { what, requestId, way, to, later, fails } = data;
+      const { id, info } = known(what);
+      if (!info) return null;
+      const all = fake.copies as { id: string; request: Copy["data"]; copy: ReceiptCopy }[];
+      const same = all.find(({ request }) => request.requestId === requestId);
+      if (same) return same.copy;
+      const address = to ?? info.email;
+      const copy = {
+        way,
+        worked: !fails,
+        reprint:
+          later || all.some((one) => one.id === id && one.request.way === way && one.copy.worked),
+        at: Date.now(),
+        sentTo: way === "email" && address ? maskEmail(address) : null,
+      };
+      fake.copies.push({ id, request: data, copy });
+      return copy;
+    }),
+  };
+});
+vi.mock("@/lib/refund.functions", async () => {
+  const { roleAt, roleCan } = await import("@/lib/staff");
+  return {
+    getRefundOrder: ask("refund", ({ data }: { data: { orderId: string } }) => {
+      const order = fake.refundOrder as RefundOrder | null;
+      const me = whoWorks();
+      const may = !!order && !!me && roleCan(roleAt(me, order.branchId), "payments");
+      return may && order.id === data.orderId ? order : null;
+    }),
+    askForRefund: fake.askRefund,
+    approveOneRefund: fake.approveRefund,
+    doWithRefund: fake.actOnRefund,
+  };
+});
+vi.mock("@/lib/kitchen.functions", async () => {
+  const { UNDO_MS } = await import("@/lib/kitchen");
+  const { roleAt, roleCan } = await import("@/lib/staff");
+  const { USUAL_LIMITS } = await import("@/lib/staff-watch");
+  /** Like the database: what was marked ready five seconds ago counts as soon as somebody asks. */
+  const settled = (order: KitchenOrder, now: number): KitchenOrder => {
+    const ready = order.ready.map((press) => ({
+      ...press,
+      settled: press.settled || now - press.at >= UNDO_MS,
+    }));
+    const isDone = order.lines.every(({ station }) =>
+      ready.some((press) => press.settled && press.station === station),
+    );
+    return order.status === "preparing" && isDone
+      ? { ...order, ready, status: "ready", readyAt: Math.max(...ready.map(({ at }) => at)) }
+      : { ...order, ready };
+  };
+  return {
+    getKitchenBoard: ask(
+      "kitchen",
+      ({ data: { branchId } }: { data: { branchId: string } }): KitchenBoard | null => {
+        const who = whoWorks();
+        if (!who || !roleCan(roleAt(who, branchId), "kitchen")) return null;
+        const at = Date.now() + fake.clockAhead;
+        const orders = (fake.kitchen as KitchenOrder[]).map((order) => settled(order, at));
+        fake.kitchen = orders;
+        return { at, limits: fake.limits[branchId] ?? USUAL_LIMITS, orders };
+      },
+    ),
+    markKitchenReady: fake.markReady,
+    undoKitchenReady: fake.undoReady,
+    putBackInKitchen: fake.putBack,
+    crossOffItems: fake.crossOff,
+    seeKitchenNotices: fake.seeNotices,
+    enterKitchenMode: fake.enterKitchen,
+    leaveKitchenMode: fake.leaveKitchen,
+    saveBranchLimits: fake.saveLimits,
+    cancelRoundItems: fake.cancelItems,
+  };
+});
 vi.mock("@/lib/live-orders", async (original) => {
   const { useEffect } = await import("react");
   return {
@@ -354,6 +560,8 @@ vi.mock("@/lib/orders.functions", async (original) => ({
   checkTable: fake.checkTable,
   placePickupOrder: fake.placePickup,
   placeGuestPickupOrder: fake.placePickup,
+  cancelPickup: fake.cancelPickup,
+  cancelGuestPickup: fake.cancelPickup,
   placeOrder: fake.placeRound,
   placeGuestOrder: fake.placeRound,
 }));
@@ -719,8 +927,13 @@ export const isTablet = (over: Partial<SharedDevice> = {}) => {
 export const hasPin = (pin: string, me: StaffMe, userId = MEMBER) =>
   fake.pins.set(pin, { userId, me });
 /** Someone who opened it already, before the page is loaded. */
-export const isAtTablet = (me: StaffMe, over: Partial<SharedDevice> = {}, userId = MEMBER) => {
-  isTablet({ ...over, desk: { id: window.crypto.randomUUID(), userId, me } });
+export const isAtTablet = (
+  me: StaffMe,
+  over: Partial<SharedDevice> = {},
+  userId = MEMBER,
+  kitchen = false,
+) => {
+  isTablet({ ...over, desk: { id: window.crypto.randomUUID(), userId, me, kitchen } });
   window.localStorage.setItem("mochi-staff-touched", String(Date.now()));
 };
 export const typePin = async (pin: string) => {
@@ -758,6 +971,11 @@ export const sessionBecomes = async (userId: string | null) => {
 
 // The first page a file opens brings the whole app with it, which takes seconds on a busy computer.
 vi.setConfig({ testTimeout: 15_000 });
+
+// A message fades in. A busy computer may look at it before that begins, so here it is there at once.
+const noFading = document.createElement("style");
+noFading.textContent = "[data-sonner-toast] { opacity: 1 }";
+document.head.append(noFading);
 
 beforeEach(() => {
   // Lunchtime in Malaysia: just before midnight no branch can take an order any more.
@@ -828,6 +1046,7 @@ beforeEach(() => {
     );
   fake.deleteAddress.mockReset().mockResolvedValue({ ok: true });
   fake.placePickup.mockReset();
+  fake.cancelPickup.mockReset();
   fake.placeRound.mockReset();
   fake.sendTicket.mockReset();
   fake.sendMessage.mockReset().mockResolvedValue({ ok: true, reopened: false });
@@ -847,6 +1066,7 @@ beforeEach(() => {
   fake.staffOrders = [];
   fake.staffTables = [];
   fake.clockAhead = 0;
+  fake.limits = {};
   fake.customerBills.clear();
   fake.team = { members: [], invites: [] } satisfies Team;
   fake.moveOrder.mockReset().mockResolvedValue("moved");
@@ -878,7 +1098,8 @@ beforeEach(() => {
       if (device.paused) return { result: "paused" };
       if (who) {
         wrong = 0;
-        fake.device = { ...device, desk: { id: window.crypto.randomUUID(), ...who } };
+        const desk = { id: window.crypto.randomUUID(), ...who, kitchen: false };
+        fake.device = { ...device, desk };
         return { result: "open" };
       }
       wrong++;
@@ -892,6 +1113,42 @@ beforeEach(() => {
   fake.authorise.mockReset();
   fake.revokeDevice.mockReset().mockResolvedValue("revoked");
   fake.renameDevice.mockReset().mockResolvedValue("saved");
+  fake.counter = { unsold: [], popular: [], held: 0, payments: [] } satisfies CounterInfo;
+  fake.counterMembers.clear();
+  fake.held = [];
+  fake.sendToKitchen.mockReset();
+  fake.holdOrder.mockReset();
+  fake.resumeHeld.mockReset();
+  fake.deleteHeld.mockReset();
+  fake.openTables = [];
+  fake.payments.clear();
+  fake.startPayment.mockReset();
+  fake.receipts.clear();
+  fake.copies = [];
+  fake.actOnPayment.mockReset();
+  fake.refundOrder = null;
+  fake.askRefund.mockReset();
+  fake.approveRefund.mockReset();
+  fake.actOnRefund.mockReset();
+  fake.kitchen = [];
+  for (const works of [
+    fake.markReady,
+    fake.undoReady,
+    fake.putBack,
+    fake.crossOff,
+    fake.seeNotices,
+  ])
+    works.mockReset().mockResolvedValue("done");
+  // Like the database: from now on this tablet is only the kitchen's display.
+  fake.enterKitchen.mockReset().mockImplementation(async () => {
+    const device = fake.device as DeviceState;
+    if (device.status !== "active" || !device.desk) return false;
+    fake.device = { ...device, desk: { ...device.desk, kitchen: true } };
+    return true;
+  });
+  fake.leaveKitchen.mockReset();
+  fake.saveLimits.mockReset().mockResolvedValue("saved");
+  fake.cancelItems.mockReset();
 });
 
 afterEach(() => {

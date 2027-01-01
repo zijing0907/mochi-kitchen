@@ -1,8 +1,9 @@
 import type { AddressFields, DeliveryPref } from "./delivery";
-import type { PaymentMethod } from "./menu";
+import type { PaidWith } from "./menu";
 import { STATUSES, type Order } from "./order-types";
+import { openPresses, type Press, type Station } from "./kitchen";
 import type { OrderLine } from "./pricing";
-import type { ShownMode } from "./staff-watch";
+import type { Limits, ShownMode } from "./staff-watch";
 
 /** What someone may do at a branch, in the order the pages show it. */
 export const PERMISSIONS = [
@@ -101,12 +102,10 @@ export type StaffOrder = Pick<
   /** When it reached the branch: ordered at a table, or paid for online. */
   since: number;
   startedAt: number | null;
-  /** How long it may take to make, when that was settled with the order. Otherwise the branch's usual time counts. */
-  prepMinutes: number | null;
   lines: Omit<OrderLine, "unitPrice">[];
   /** Money and who the customer is: null for the kitchen, which needs neither. */
   desk:
-    | (Pick<Order, "total" | "payment" | "customerName" | "customerPhone"> & {
+    | (Pick<Order, "total" | "payment" | "refundedSen" | "customerName" | "customerPhone"> & {
         /** For a round at a table: whether that customer's bill is paid. Nothing is paid for online there. */
         billPaid: boolean | null;
         /** Placed without an account. */
@@ -124,14 +123,43 @@ export const OPEN_STATUSES = ["scheduled", "confirmed", "preparing", "ready"] as
 export const isOpen = ({ status }: { status: string }): boolean =>
   (OPEN_STATUSES as readonly string[]).includes(status);
 
+export type MoneyState = "unpaid" | "paid" | "partly" | "refunded" | "void" | "unknown";
+/**
+ * How an order's money stands, online as at the counter. A round that was cancelled is not on its table's
+ * bill, so nobody has to pay for it ("void"). Of orders from before payments nothing is known.
+ */
+export function moneyOf({ status, desk }: Pick<StaffOrder, "status" | "desk">): MoneyState {
+  if (!desk) return "unknown";
+  const { payment, billPaid, refundedSen } = desk;
+  if (payment === "refunded") return "refunded";
+  if (payment === "paid" || (billPaid === true && status !== "cancelled"))
+    return refundedSen > 0 ? "partly" : "paid";
+  if (payment === "void" || status === "cancelled") return "void";
+  return payment === "offline" && billPaid === null ? "unknown" : "unpaid";
+}
+/** What was paid for has a receipt, and what was not given back can be. */
+export const hasReceipt = (state: MoneyState): boolean =>
+  state === "paid" || state === "partly" || state === "refunded";
+export const canRefund = (state: MoneyState): boolean => state === "paid" || state === "partly";
+
 /** An order that its branch still has something to do for. */
 export type OpenOrder = StaffOrder & {
-  /** Which table it is for, and the how-manieth round of that customer's own visit. */
+  /** Which table it is for, on which customer's bill, and the how-manieth round of their own visit. */
   tableId: string | null;
+  billId: string | null;
   round: number | null;
+  /** The stations of the kitchen that have finished with it. One that is not settled can still be taken back. */
+  stations: Press[];
+  /** Those that still have something to make for it. */
+  left: Station[];
+  /** The lines that are finished while others are not, by their keys. */
+  made: string[];
 };
-/** All of them, and what time it was at the server: the tablet's own clock can be wrong. */
-export type OpenOrders = { at: number; orders: OpenOrder[] };
+/**
+ * All of them, and what time it was at the server: the tablet's own clock can be wrong. `limits` is how long
+ * an order may take at each branch.
+ */
+export type OpenOrders = { at: number; orders: OpenOrder[]; limits: Record<string, Limits> };
 
 /** Everything else that was paid for or cancelled: it is over, or a rider has it. */
 export const PAST_STATUSES = STATUSES.filter(
@@ -166,7 +194,7 @@ export type OrderDetails = OpenOrder & {
     | (Pick<Order, "subtotal" | "discount" | "deliveryFee" | "total"> & {
         /** What one of each cost when it was ordered, by the line's key. */
         prices: Record<string, number>;
-        method: PaymentMethod | null;
+        method: PaidWith | null;
       })
     | null;
 };
@@ -178,13 +206,25 @@ export type CustomerBill = {
   paid: boolean;
   guest: boolean;
   /** First round first. A cancelled one is there too, but not in what they pay. */
-  rounds: (Pick<Order, "id" | "orderNo" | "placedAt" | "mode" | "status" | "lines" | "total"> & {
+  rounds: (Pick<
+    Order,
+    "id" | "orderNo" | "placedAt" | "mode" | "status" | "payment" | "lines" | "total"
+  > & {
     isNew: boolean;
   })[];
   subtotal: number;
   discount: number;
   total: number;
+  /** How much of it was given back, in sen. */
+  refundedSen: number;
 };
+
+/**
+ * Whether items can be taken off a round: until it is paid for, and as long as the kitchen has something left of it.
+ * What was paid for is refunded instead.
+ */
+export const canCancelItems = ({ mode, status, desk, left }: OpenOrder): boolean =>
+  mode === "dinein" && status === "preparing" && desk?.billPaid === false && left.length > 0;
 
 export type StaffTable = {
   id: string;
@@ -198,18 +238,51 @@ export type StaffTable = {
 };
 
 export type StaffStep = "preparing" | "ready" | "done";
-/** What staff do next with an order, or null when it is not up to them: a rider takes a delivery on. */
+/**
+ * What staff do next with an order, or null when it is not up to them: a rider takes a delivery on. "undo" takes
+ * back that it is ready, for the few seconds until that counts.
+ */
 export function nextStep(
-  { isNew, status, mode }: Pick<StaffOrder, "isNew" | "status" | "mode">,
+  {
+    isNew,
+    status,
+    mode,
+    left,
+    stations,
+  }: Pick<OpenOrder, "isNew" | "status" | "mode" | "left" | "stations">,
   can: (permission: Permission) => boolean,
-): StaffStep | null {
+): StaffStep | "undo" | null {
   if (isNew) return "preparing";
-  if (status === "preparing") return "ready";
+  if (status === "preparing")
+    return left.length > 0 ? "ready" : openPresses(stations).length > 0 ? "undo" : null;
   // The kitchen is finished at "ready": the desk hands it over.
   return status === "ready" && mode !== "delivery" && can("orders") ? "done" : null;
 }
 /** "changed": somebody else took it further first. */
 export type MoveResult = "moved" | "changed" | "forbidden" | "not_found" | "failed";
+
+/** Leaving the kitchen display. "none": they have no PIN yet. "paused": there were too many wrong ones. */
+export type ExitResult =
+  { result: "open" | "paused" | "none" | "failed" } | { result: "wrong"; left: number };
+export type SaveLimitsResult = "saved" | "forbidden" | "failed";
+/**
+ * What became of taking items off a round. "made": the kitchen has finished some of them. "paid" and "paying":
+ * then only a refund can do it, or nothing until that is over.
+ */
+export type CancelItemsResult =
+  | {
+      result:
+        | "cancelled"
+        | "made"
+        | "paid"
+        | "paying"
+        | "changed"
+        | "gone"
+        | "forbidden"
+        | "paused"
+        | "failed";
+    }
+  | { result: "wrong"; left: number };
 
 export type TeamMember = {
   userId: string;
