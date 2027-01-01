@@ -6,6 +6,8 @@ import type { OpenOrder, StaffTable } from "./staff";
  * late and red. Each branch has its own, and all pages go by them, the kitchen display too.
  */
 export type Limits = { warn: number; late: number };
+/** `handover`: how long what was ordered online may wait for its customer or rider once it is ready. */
+export type BranchLimits = Limits & { handover?: Limits };
 /** Used only until the branch's own are known. */
 export const USUAL_LIMITS: Limits = { warn: 8, late: 15 };
 export const MAX_LATE = 120;
@@ -17,8 +19,10 @@ export const READY_LIMITS = {
   /** Nobody came to collect it. */
   uncollected: 15,
   /** No rider took it. */
-  undispatched: 10,
+  undispatched: 15,
 } as const;
+/** Used only until the café's own are known. */
+const HANDOVER_LIMITS: Limits = { warn: READY_LIMITS.uncollected, late: 30 };
 
 const MINUTE = 60_000;
 
@@ -69,7 +73,7 @@ const RANK = { urgent: 0, warn: 1, waiting: 2, serve: 3, preparing: 4, ready: 5,
  * Until an order is made, its time runs from when it came to the kitchen, whether somebody has started on it
  * or not. The desk also looks after what is ready; for the kitchen that is finished.
  */
-export function paceOf(order: OpenOrder, limits: Limits, atDesk: boolean, now: number): Pace {
+export function paceOf(order: OpenOrder, limits: BranchLimits, atDesk: boolean, now: number): Pace {
   const past = (from: number, limit: number) => from + limit * MINUTE;
   const pace = (
     stage: Stage,
@@ -109,14 +113,17 @@ export function paceOf(order: OpenOrder, limits: Limits, atDesk: boolean, now: n
   const ready = order.readyAt ?? order.since;
   const atTable = order.mode === "dinein";
   if (atDesk) {
-    const [stage, from]: [keyof typeof READY_LIMITS, number] = atTable
-      ? ["unserved", ready]
-      : order.mode === "delivery"
-        ? ["undispatched", ready]
-        : // Nobody is late before the time they were told.
-          ["uncollected", Math.max(ready, order.collectAt ?? 0)];
-    const limit = past(from, READY_LIMITS[stage]);
-    if (now >= limit) return pace(stage, since(from), RANK.warn, limit, "warn");
+    const stage = atTable ? "unserved" : order.mode === "delivery" ? "undispatched" : "uncollected";
+    const online = order.mode === "pickup" || order.mode === "delivery";
+    // Only for what was ordered online does somebody have to call the customer in the end.
+    const { warn, late } = online
+      ? (limits.handover ?? HANDOVER_LIMITS)
+      : { warn: READY_LIMITS[stage], late: Infinity };
+    // Nobody is late before the time that they booked.
+    const from = order.when === "scheduled" ? Math.max(ready, order.collectAt ?? 0) : ready;
+    const { minutes, tone } = timingOf(from, { warn, late }, now);
+    if (tone !== "calm")
+      return pace(stage, minutes, RANK[tone], past(from, tone === "urgent" ? late : warn), tone);
   }
   return pace("ready", since(ready), atTable && atDesk ? RANK.serve : RANK.ready, ready);
 }
@@ -124,7 +131,7 @@ export function paceOf(order: OpenOrder, limits: Limits, atDesk: boolean, now: n
 /** The orders with how each is doing, most pressing first. `limits` are those of each branch. */
 export function watch(
   orders: readonly OpenOrder[],
-  limits: Readonly<Record<string, Limits>>,
+  limits: Readonly<Record<string, BranchLimits>>,
   atDesk: boolean,
   now: number,
 ): Watched[] {
@@ -139,9 +146,9 @@ export function watch(
     );
 }
 export const limitsAt = (
-  limits: Readonly<Record<string, Limits>>,
+  limits: Readonly<Record<string, BranchLimits>>,
   { branchId }: Pick<OpenOrder, "branchId">,
-): Limits => limits[branchId ?? ""] ?? USUAL_LIMITS;
+): BranchLimits => limits[branchId ?? ""] ?? USUAL_LIMITS;
 
 export const needsSomebody = ({ pace }: Watched): boolean => pace.tone !== "calm";
 

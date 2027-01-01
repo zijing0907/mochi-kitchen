@@ -13,12 +13,15 @@ import { Keypad } from "./Keypad";
 
 /** Where a manager approves one thing with their PIN. Whoever asked for it stays signed in. */
 export function ManagerPin({
+  own = false,
   note,
   approve,
   missing = null,
   busy,
   onPin,
 }: {
+  /** It is the manager who is signed in, and nobody else's PIN counts. */
+  own?: boolean;
   /** What the PIN is good for. */
   note: string;
   /** What the button says once the PIN is complete. */
@@ -40,6 +43,7 @@ export function ManagerPin({
     onTyping: () => setTrouble(null),
   });
   const isFull = pin.length === PIN_LENGTH;
+  const title = t(own ? "yourPin" : "managerPin");
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (isFull) button.current?.focus();
@@ -47,7 +51,7 @@ export function ManagerPin({
   const goes = isFull && missing === null;
   return (
     <div className="flex min-w-0 flex-col">
-      <h3 className="text-center text-[1.2rem] leading-tight font-extrabold">{t("managerPin")}</h3>
+      <h3 className="text-center text-[1.2rem] leading-tight font-extrabold">{title}</h3>
       <p
         role="status"
         aria-label={tn("digitsEntered", pin.length)}
@@ -79,10 +83,12 @@ export function ManagerPin({
             ? tn("wrongPin", trouble.left)
             : trouble.result === "own"
               ? t("approvalOwn")
-              : t(device ? "approvalPaused" : "approvalPausedOwn")}
+              : trouble.result === "none"
+                ? t("noPinSetYet")
+                : t(device ? "approvalPaused" : "approvalPausedOwn")}
       </p>
       <Keypad
-        label={t("managerPin")}
+        label={title}
         disabled={busy || paused}
         onDigits={add}
         onDelete={() => remove(false)}
@@ -102,7 +108,7 @@ export function ManagerPin({
         className={cn(goButton, "mt-auto w-full")}
       >
         {goes && <ShieldCheck aria-hidden="true" className="size-6 shrink-0" />}
-        {missing ?? (isFull ? approve : t("enterManagerPin"))}
+        {missing ?? (isFull ? approve : t(own ? "enterYourPin" : "enterManagerPin"))}
       </button>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, CookingPot, LoaderCircle, Undo2 } from "lucide-react";
+import { Bike, Check, CookingPot, LoaderCircle, Undo2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -13,8 +14,10 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import type { HandResult, UndoResult } from "@/lib/handover";
+import { collectPickup, undoHandover } from "@/lib/handover.functions";
 import { useI18n, type Key } from "@/lib/i18n";
-import { openPresses, type KitchenResult } from "@/lib/kitchen";
+import { openPresses, UNDO_MS, type KitchenResult } from "@/lib/kitchen";
 import { undoKitchenReady } from "@/lib/kitchen.functions";
 import { inTime } from "@/lib/load";
 import { nextStep, type MoveResult, type OpenOrder, type StaffStep } from "@/lib/staff";
@@ -24,6 +27,7 @@ import { useMoment, useOrderName } from "@/lib/staff-label";
 import type { Watched } from "@/lib/staff-watch";
 import { cn } from "@/lib/utils";
 
+import { useRequestId } from "./counter/use-request-id";
 import { Ask } from "./dialogs";
 
 /** How long a button says that it worked. The next step has to wait for that, so a second tap never takes it. */
@@ -57,6 +61,15 @@ const TROUBLE: Record<Exclude<MoveResult | KitchenResult, "moved" | "done">, Key
   offline: "orderMoveFailed",
 };
 const isCollection = ({ mode }: OpenOrder, step: StaffStep) => step === "done" && mode !== "dinein";
+/** Giving a pickup to its customer can be undone, as on the page for pickups and deliveries. */
+const isHandover = ({ mode }: OpenOrder, step: StaffStep | "undo") =>
+  step === "done" && mode === "pickup";
+/** What became of that, in the words of the other steps. */
+const asMove = ({ result }: HandResult): MoveResult => {
+  if (result === "done") return "moved";
+  if (result === "forbidden") return "forbidden";
+  return result === "failed" || result === "offline" ? "failed" : "changed";
+};
 
 /** Takes orders further, one step at a time, wherever on the page that was asked for. */
 export function OrderSteps({ children }: { children: ReactNode }) {
@@ -66,6 +79,11 @@ export function OrderSteps({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const update = useServerFn(updateOrderStatus);
   const takeBack = useServerFn(undoKitchenReady);
+  const collect = useServerFn(collectPickup);
+  const undoCollected = useServerFn(undoHandover);
+  const requestId = useRequestId();
+  /** How many were collected from here: the next time is another one, also for the same order. */
+  const collected = useRef(0);
   const [doing, setDoing] = useState<Steps["doing"]>(new Map());
   const [asked, setAsked] = useState<{ watched: Watched; step: StaffStep; by: string } | null>(
     null,
@@ -84,9 +102,35 @@ export function OrderSteps({ children }: { children: ReactNode }) {
     [],
   );
 
-  /** Either is safe to send again: the same twice changes nothing. */
+  /** For a few seconds after a pickup was given away. Until then its customer has heard nothing of it. */
+  const undoCollection = useCallback(
+    async (stepId: string) => {
+      const answer = await inTime(undoCollected({ data: { stepId } })).catch(
+        (): UndoResult => "failed",
+      );
+      if (answer === "undone") toast.success(t("undoneNow"));
+      else if (answer === "failed" || answer === "offline") toast.error(t("counterNoAnswer"));
+      else toast.error(t(answer === "forbidden" ? "notAllowed" : "undoNotNow"));
+      await refresh();
+    },
+    [undoCollected, refresh, t],
+  );
+
+  /** Each is safe to send again: the same twice changes nothing. */
   const send = useCallback(
-    async ({ id, stations }: OpenOrder, step: StaffStep | "undo") => {
+    async (
+      order: OpenOrder,
+      step: StaffStep | "undo",
+      onHanded: (stepId: string) => void,
+    ): Promise<MoveResult | KitchenResult> => {
+      const { id, stations } = order;
+      if (isHandover(order, step)) {
+        const request = requestId([id, collected.current]);
+        const answer = await collect({ data: { orderId: id, requestId: request, scan: null } });
+        collected.current += 1;
+        if (answer.result === "done") onHanded(answer.step.id);
+        return asMove(answer);
+      }
       if (step !== "undo") return update({ data: { id, status: step } });
       let result: KitchenResult = "done";
       for (const press of openPresses(stations)) {
@@ -95,7 +139,7 @@ export function OrderSteps({ children }: { children: ReactNode }) {
       }
       return result;
     },
-    [update, takeBack],
+    [update, takeBack, collect, requestId],
   );
 
   const run = useCallback(
@@ -105,7 +149,9 @@ export function OrderSteps({ children }: { children: ReactNode }) {
       busy.current.add(id);
       show(id, { step, saved: false });
       try {
-        const result = await inTime(send(order, step)).catch((reason: unknown) => {
+        let handed: string | null = null;
+        const asked = send(order, step, (stepId) => (handed = stepId));
+        const result = await inTime(asked).catch((reason: unknown) => {
           console.error("Could not move the order", reason);
           return "failed" as const;
         });
@@ -115,8 +161,15 @@ export function OrderSteps({ children }: { children: ReactNode }) {
           await refresh();
         } else if (result === "moved") {
           show(id, { step, saved: true });
-          if (step === "done")
-            toast.success(tn(mode === "dinein" ? "nowServed" : "nowCollected", orderName(order)));
+          if (step === "done") {
+            const stepId = handed;
+            toast.success(tn(mode === "dinein" ? "nowServed" : "nowCollected", orderName(order)), {
+              ...(stepId !== null && {
+                duration: UNDO_MS,
+                action: { label: t("undoReady"), onClick: () => void undoCollection(stepId) },
+              }),
+            });
+          }
           const shown = step === "ready" ? READY_MS : DONE_MS;
           await Promise.all([refresh(), new Promise((resolve) => setTimeout(resolve, shown))]);
         } else {
@@ -129,7 +182,7 @@ export function OrderSteps({ children }: { children: ReactNode }) {
         show(id, null);
       }
     },
-    [show, send, queryClient, refresh, recheck, orderName, t, tn],
+    [show, send, undoCollection, queryClient, refresh, recheck, orderName, t, tn],
   );
 
   // Whoever asked may have lost this branch or role since, and what they saw there with it.
@@ -190,7 +243,7 @@ function AskFirst({
           {order.desk?.customerName && (
             <p className="font-bold text-foreground">{order.desk.customerName}</p>
           )}
-          <p>{t("askCollectedNote")}</p>
+          <p>{t(isHandover(order, step) ? "askPickedUpNote" : "askCollectedNote")}</p>
         </>
       ) : (
         <p>
@@ -228,7 +281,7 @@ const SERVE = {
   saved: "served",
 } as const;
 
-/** What staff do next with an order: nothing at all when that is not up to them. */
+/** What staff do next with an order, or the way to where that is done. Nothing at all when it is not up to them. */
 export function StepButton({
   watched,
   place = "row",
@@ -252,11 +305,38 @@ export function StepButton({
   useEffect(() => {
     if (says.current.step !== step) says.current = { step, since: performance.now() };
   }, [step]);
-  if (!step) return null;
-  const label = step === "done" && order.mode === "dinein" ? SERVE : LABELS[step];
   const inDetails = place === "details";
   // In a list, what is to be started stands out from what is only to be finished.
   const main = step !== "undo" && (inDetails || (step === "preparing" && pace.stage !== "later"));
+  const look = cn(
+    "inline-flex shrink-0 items-center justify-center gap-2 rounded-[0.6rem] border border-primary font-bold outline-hidden transition-[filter,background-color] select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-default",
+    inDetails
+      ? "h-14 rounded-xl px-5 text-[1.15rem] whitespace-nowrap"
+      : "h-11 px-1.5 text-center text-[0.95rem] leading-tight",
+    // A finger that just misses it must not open the order's details instead.
+    place === "card" && "relative z-10 h-11.5 before:absolute before:-inset-2 before:content-['']",
+    main
+      ? "bg-primary text-primary-foreground hover:brightness-95 active:brightness-90"
+      : "bg-card text-secondary-foreground hover:bg-secondary/40 active:bg-secondary",
+    now?.saved && "border-good-soft bg-good-soft text-good",
+    className,
+  );
+  if (!step)
+    // Which rider gets it is checked on the page for that.
+    return order.mode === "delivery" && order.status === "ready" && can("orders") ? (
+      <Link
+        to="/staff/orders/handover"
+        search={{ at: order.id }}
+        onClick={(event) => {
+          if (!(guard?.(event.detail > 0) ?? true)) event.preventDefault();
+        }}
+        className={look}
+      >
+        {inDetails && <Bike aria-hidden="true" className="size-6" />}
+        {t("handToRider")}
+      </Link>
+    ) : null;
+  const label = step === "done" && order.mode === "dinein" ? SERVE : LABELS[step];
   const Icon = ICONS[step];
   return (
     <button
@@ -269,20 +349,7 @@ export function StepButton({
         const early = byHand && performance.now() - says.current.since < SETTLE_MS;
         if (!now && !early && (guard?.(byHand) ?? true)) take(watched, step);
       }}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-[0.6rem] border border-primary font-bold outline-hidden transition-[filter,background-color] select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-default",
-        inDetails
-          ? "h-14 rounded-xl px-5 text-[1.15rem] whitespace-nowrap"
-          : "h-11 px-1.5 text-[0.95rem] leading-tight",
-        // A finger that just misses it must not open the order's details instead.
-        place === "card" &&
-          "relative z-10 h-11.5 before:absolute before:-inset-2 before:content-['']",
-        main
-          ? "bg-primary text-primary-foreground hover:brightness-95 active:brightness-90"
-          : "bg-card text-secondary-foreground hover:bg-secondary/40 active:bg-secondary",
-        now?.saved && "border-good-soft bg-good-soft text-good",
-        className,
-      )}
+      className={look}
     >
       {now && !now.saved && (
         <LoaderCircle aria-hidden="true" className="size-5 animate-spin motion-reduce:hidden" />

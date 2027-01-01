@@ -20,7 +20,8 @@ export function Keypad({
   label: string;
   onDigits: (digits: string) => void;
   onDelete: () => void;
-  left: { label: ReactNode; run: () => void; quiet?: boolean };
+  /** `quiet` sets it apart from the digits, and `plain` only by its colour. */
+  left: { label: ReactNode; run: () => void; quiet?: boolean; plain?: boolean };
   disabled?: boolean;
   className?: string;
 }) {
@@ -46,7 +47,11 @@ export function Keypad({
         type="button"
         disabled={disabled}
         onClick={left.run}
-        className={cn(key, left.quiet && "bg-secondary/60 text-[1.1rem] text-secondary-foreground")}
+        className={cn(
+          key,
+          left.quiet && "bg-secondary/60 text-[1.1rem] text-secondary-foreground",
+          left.plain && "text-[1.15rem] text-primary",
+        )}
       >
         {left.label}
       </button>

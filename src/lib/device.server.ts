@@ -19,7 +19,7 @@ import type {
   TicketResult,
 } from "./device";
 import { isPersonalPin, isWeakPin, pinCode } from "./pins.server";
-import type { Actor, StaffRole } from "./staff";
+import { callOf, type Actor, type StaffRole } from "./staff";
 import { by } from "./staff-actor.server";
 import { openOrdersAt } from "./staff-live.server";
 import { stateOf, watch } from "./staff-watch";
@@ -63,7 +63,7 @@ async function newsAt(deviceId: string, branchId: string): Promise<string[]> {
   const { orders, limits, at } = await openOrdersAt(branchId, false);
   return watch(orders, limits, false, at)
     .filter((one) => stateOf(one) === "new")
-    .map(({ order }) => scramble(`${deviceId} ${order.id}`).slice(0, 16));
+    .map(({ order }) => scramble(`${deviceId} ${callOf(order)}`).slice(0, 16));
 }
 
 /** What this browser is to the café right now, and who is at it. */

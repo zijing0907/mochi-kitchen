@@ -12,7 +12,7 @@ import {
 // What the orders page shows, and in which order. All of it stands in the address, so it is still there
 // after an order was opened, and a link leads straight to it.
 
-/** "active" is all there is something to do for now. "history" is what is over, or with a rider. */
+/** "active" is all there is something to do for now. "history" is what is over. */
 export const TABS = ["active", ...ORDER_STATES, "history"] as const;
 export type Tab = (typeof TABS)[number];
 

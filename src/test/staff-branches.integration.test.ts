@@ -338,6 +338,15 @@ describe.skipIf(!enabled)("staff, branches and roles", () => {
       expect(await move(kitchen, id, "preparing")).toBe("moved");
       expect(await move(kitchen, id, "ready")).toBe("moved");
       expect(await move(kitchen, id, "done")).toBe("forbidden");
+      // Nobody collects what can still turn out not to be ready.
+      expect(await move(cashier, id, "done")).toBe("changed");
+      await vi.waitFor(
+        async () => {
+          await ordersFor(cashier, at(bangsar));
+          expect(await statusOf(id)).toBe("ready");
+        },
+        { timeout: 10_000, interval: 500 },
+      );
       expect(await move(cashier, id, "done")).toBe("moved");
       expect(await move(cashier, id, "preparing")).toBe("changed");
       expect(await statusOf(id)).toBe("done");

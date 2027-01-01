@@ -4,6 +4,7 @@ import { ChevronLeft, MapPin } from "lucide-react";
 import { useState } from "react";
 
 import kitchenArt from "@/assets/kitchen.webp";
+import { DeliveryTrouble } from "@/components/DeliveryTrouble";
 import { GetHelpLink } from "@/components/GetHelpLink";
 import { LoadNote, StaleNote } from "@/components/LoadNote";
 import {
@@ -28,7 +29,7 @@ import {
   type OrderDetail,
 } from "@/lib/order-history";
 import { useStatusLabel } from "@/lib/order-label";
-import { cancellable, inProgress, soldNo, type Order } from "@/lib/order-types";
+import { cancellable, inProgress, isStuck, soldNo, type Order } from "@/lib/order-types";
 import { MYT, rm, rmSen } from "@/lib/pickup";
 import { DETAIL_KEY, useStore } from "@/lib/store";
 
@@ -130,7 +131,6 @@ function Details({ detail }: { detail: OrderDetail }) {
   const comesFor = order.pickupNo ?? soldNo(order);
   const awaiting = order.status === "awaiting_payment";
   const cancelled = order.status === "cancelled";
-  const failed = order.status === "delivery_failed";
   const closed = orders.every((o) => !inProgress(o.status) && o.status !== "awaiting_payment");
   const branch = branches.find((b) => b.id === order.branchId);
   const branchName = order.branchWas?.name ?? branch?.name ?? null;
@@ -224,11 +224,7 @@ function Details({ detail }: { detail: OrderDetail }) {
           )}
         </p>
       )}
-      {failed && (
-        <p role="alert" className={`${card} text-sm`}>
-          {t("deliveryFailedNote")}
-        </p>
-      )}
+      <DeliveryTrouble order={order} className={`${card} text-sm`} />
 
       {/* Live orders keep their own tracking screen; this page only points to it. */}
       {online && !closed && (
@@ -474,7 +470,7 @@ function Details({ detail }: { detail: OrderDetail }) {
           </Link>
         ) : (
           !cancelled &&
-          !failed && (
+          order.status !== "delivery_failed" && (
             <p className="px-8 text-center text-xs text-muted-foreground" data-testid="no-receipt">
               {t(visit ? "receiptUnpaidDine" : "receiptUnpaid")}
             </p>
@@ -501,9 +497,11 @@ function Details({ detail }: { detail: OrderDetail }) {
               {t("cancelOrder")}
             </button>
           ) : (
-            <p className="px-8 text-center text-xs text-muted-foreground" data-testid="cancel-closed">
-              {t("cancelNotAvailable")}
-            </p>
+            !isStuck(order.delivery?.trouble) && (
+              <p className="px-8 text-center text-xs text-muted-foreground" data-testid="cancel-closed">
+                {t("cancelNotAvailable")}
+              </p>
+            )
           ))}
       </div>
 

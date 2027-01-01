@@ -31,6 +31,7 @@ import {
 import { SHOWN_MODES, type ShownMode } from "@/lib/staff-watch";
 import { cn } from "@/lib/utils";
 
+import { HandoverLink } from "./HandoverLink";
 import { NewOrderLink } from "./NewOrderLink";
 import { SoundButton } from "./OrderSound";
 import { field, menu, menuItem } from "./styles";
@@ -107,7 +108,7 @@ export function OrdersBar({
         <SearchField
           typed={typed}
           onType={onType}
-          className="order-5 mt-2.5 min-w-0 flex-1 @min-[54rem]/page:order-none @min-[54rem]/page:mt-3.5 @min-[54rem]/page:w-74 @min-[54rem]/page:flex-none"
+          className="order-5 mt-2.5 min-w-0 flex-1 @min-[54rem]/page:order-none @min-[54rem]/page:mt-3.5 @min-[54rem]/page:w-56 @min-[54rem]/page:flex-none @min-[62rem]/page:w-74"
         />
         <Picker<ShownMode | "all">
           name={t("orderType")}
@@ -123,6 +124,7 @@ export function OrdersBar({
           small
           className="order-2 mt-3 @min-[54rem]/page:order-none @min-[54rem]/page:mt-3.5"
         />
+        <HandoverLink className="order-2 mt-3 @min-[54rem]/page:order-none @min-[54rem]/page:mt-3.5" />
         <NewOrderLink className="order-2 mt-3 @min-[54rem]/page:order-none @min-[54rem]/page:mt-3.5" />
         <span aria-hidden="true" className="order-4 basis-full @min-[54rem]/page:order-1" />
         <Tabs

@@ -41,7 +41,8 @@ async function atOrders(actor: Actor, branchId: string | null): Promise<{ desk: 
 }
 
 const VISIT = "table_id, payment_status, orders(id, created_at)";
-const KITCHEN = "stations_left, lines_made, kitchen_stations(station, press_id, ready_at, settled)";
+const KITCHEN =
+  "leaving_at, stations_left, lines_made, kitchen_stations(station, press_id, ready_at, settled)";
 const ANYWHERE =
   `${STAFF_ORDER_COLUMNS}, ${KITCHEN}, dining_sessions(${VISIT}, cafe_tables(branch_id))` as const;
 const AT_ITS_TABLES =
@@ -49,6 +50,8 @@ const AT_ITS_TABLES =
 
 type Round = { id: string; created_at: string };
 type Row = StaffOrderRow & {
+  /** When it was handed over, while that can still be undone. */
+  leaving_at: string | null;
   stations_left: string[] | null;
   lines_made: string[] | null;
   kitchen_stations: { station: string; press_id: string; ready_at: string; settled: boolean }[];
@@ -85,14 +88,17 @@ function toOpenOrder(row: Row, atDesk: boolean): OpenOrder {
 }
 
 /**
- * Reads orders, and again when one of them was marked ready long enough ago: nobody can take that back any
- * more, so from now on it counts. Nothing in the database does this by itself, see `settle_kitchen`.
+ * Reads orders, and again when one of them was marked ready or handed over long enough ago: nobody can take
+ * that back any more, so from now on it counts. Nothing in the database does this by itself, see
+ * `settle_kitchen`.
  */
 async function settled<T>(read: () => Promise<T>, rowsOf: (answer: T) => (Row | null)[]) {
   const answer = await read();
   const due = Date.now() - UNDO_MS;
-  const waits = rowsOf(answer).some((row) =>
-    row?.kitchen_stations.some((one) => !one.settled && Date.parse(one.ready_at) <= due),
+  const waits = rowsOf(answer).some(
+    (row) =>
+      (row?.leaving_at && Date.parse(row.leaving_at) <= due) ||
+      row?.kitchen_stations.some((one) => !one.settled && Date.parse(one.ready_at) <= due),
   );
   if (!waits) return answer;
   const { error } = await supabaseAdmin.rpc("settle_kitchen");
@@ -154,20 +160,33 @@ export async function openOrdersAt(branchId: string | null, atDesk: boolean): Pr
     settled(read, (answer) => answer),
     readLimits(branchId),
   ]);
-  const orders = rows.map((row) => toOpenOrder(row, atDesk));
+  // Whoever it is for has it already, also while that can still be undone.
+  const orders = rows
+    .filter((row) => row.leaving_at === null)
+    .map((row) => toOpenOrder(row, atDesk));
   return { at: Date.now(), orders: orders.sort((a, b) => b.placedAt - a.placedAt), limits };
 }
 
-/** How long an order may take at a branch, or (null) at each of them. */
+/** How long an order may take at a branch, or (null) at each of them. How long it may wait then is the same everywhere. */
 async function readLimits(branchId: string | null): Promise<OpenOrders["limits"]> {
-  const branches = supabaseAdmin.from("branches").select("id, warn_minutes, late_minutes");
-  const { data, error } = await (branchId ? branches.eq("id", branchId) : branches);
-  if (error) {
-    console.error("Reading the time limits failed", error);
+  const all = supabaseAdmin.from("branches").select("id, warn_minutes, late_minutes");
+  const [branches, cafe] = await Promise.all([
+    branchId ? all.eq("id", branchId) : all,
+    supabaseAdmin
+      .from("cafe_settings")
+      .select("handover_warn_minutes, handover_late_minutes")
+      .single(),
+  ]);
+  if (branches.error || cafe.error) {
+    console.error("Reading the time limits failed", branches.error ?? cafe.error);
     throw new Error("Could not load orders");
   }
+  const handover = { warn: cafe.data.handover_warn_minutes, late: cafe.data.handover_late_minutes };
   return Object.fromEntries(
-    data.map(({ id, warn_minutes: warn, late_minutes: late }) => [id, { warn, late }]),
+    branches.data.map(({ id, warn_minutes: warn, late_minutes: late }) => [
+      id,
+      { warn, late, handover },
+    ]),
   );
 }
 

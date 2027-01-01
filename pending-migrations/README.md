@@ -112,3 +112,43 @@ A new dish needs a row that says where it is made. Without one it is made at Hot
 ```sql
 INSERT INTO public.dish_stations (dish_id, station) VALUES ('<dish id>', 'drinks'); -- or 'bakery', 'hot'
 ```
+
+## 0025_pickup_delivery_handover.sql
+
+Handing over what was ordered online: who collects a pickup, which rider takes a delivery, and what becomes of one that
+did not reach its customer.
+
+- New tables: `riders`, `rider_assignments`, `delivery_failures`, `handover_steps`, `order_events` and
+  `manager_approvals`. Only the app's server can read them, and only the functions here can change them.
+- What staff hand over can be undone for five seconds, and so can sending the rider once more or keeping a delivery at
+  the branch. Until then it is only noted: no customer is told, and no points are given.
+- `cafe_settings` has three new numbers. `handover_warn_minutes` (15) and `handover_late_minutes` (30) are after how long
+  something that is ready and was not fetched turns yellow and red. `hold_minutes` (60) is how long a delivery that came
+  back is kept.
+- A pickup can be collected only once all of it is ready.
+- A demo delivery's rider still comes by itself, but waits at the branch now until staff hand the order over. What is
+  under way keeps its rider.
+- An order that the kitchen makes again stays the same order: paid, counted and rewarded once.
+- A manager can approve the refund of an undelivered order with their own PIN. The delivery fee stays.
+- No order, bill, customer, point or coupon is changed.
+
+**Apply it right after 0024, and publish the app right after all five.** The new app needs it on every staff page, and on
+every page that shows customers a delivery. An older one has no button for handing an order to a rider, so its demo
+deliveries stay at the branch.
+
+### Afterwards
+
+1. **Managers' PINs.** Deciding about an undelivered order at a cashier's tablet, and every refund of one, needs a branch
+   manager or an admin with a PIN (see 0022).
+2. **How long things may take** is the same at every branch:
+
+   ```sql
+   UPDATE public.cafe_settings SET handover_warn_minutes = 10, handover_late_minutes = 20, hold_minutes = 90;
+   ```
+
+3. **The riders are made up.** To add one, or to stop sending one:
+
+   ```sql
+   INSERT INTO public.riders (name, plate) VALUES ('<name>', '<plate>');
+   UPDATE public.riders SET active = false WHERE plate = 'VDM 4821';
+   ```

@@ -3,6 +3,7 @@ import { useMemo } from "react";
 
 import { StaleNote } from "@/components/LoadNote";
 import { Attention } from "@/components/staff/Attention";
+import { HandoverLink } from "@/components/staff/HandoverLink";
 import { LimitsButton } from "@/components/staff/LimitsButton";
 import { LiveOrders } from "@/components/staff/LiveOrders";
 import { NewOrderLink } from "@/components/staff/NewOrderLink";
@@ -17,6 +18,7 @@ import { MYT } from "@/lib/pickup";
 import { useDesk } from "@/lib/staff-desk";
 import { staffHead } from "@/lib/staff-head";
 import { countTables, readShown, summarise, type Shown } from "@/lib/staff-watch";
+import { useHandover } from "@/lib/use-handover";
 import { useTables, useWatch } from "@/lib/use-watch";
 
 /** What the page shows stands in the address, so it is still there after an order was opened and closed. */
@@ -39,6 +41,7 @@ function OverviewPage() {
   const navigate = Route.useNavigate();
   const { query, watched, now } = useWatch();
   const load = useLoad(query);
+  const { placed } = useHandover();
   const { query: tablesQuery, tables } = useTables(watched);
   const tablesLoad = useLoad(tablesQuery);
   const withTables = can("tables") && tablesQuery.data !== null;
@@ -64,7 +67,8 @@ function OverviewPage() {
       >
         <div className="flex shrink-0 gap-2.5">
           <LimitsButton small={onPhone} />
-          <SoundButton small={onPhone} />
+          <SoundButton small />
+          <HandoverLink />
           <NewOrderLink />
         </div>
       </PageTitle>
@@ -87,7 +91,7 @@ function OverviewPage() {
       <div className="mt-2.5 grid flex-1 gap-2.5 @min-[44rem]/page:mt-3.5 @min-[44rem]/page:gap-3.5 @min-[52rem]/page:grid-cols-[minmax(0,1.812fr)_minmax(0,1fr)]">
         <LiveOrders watched={watched} now={now} load={load} shown={shown} onShow={change} />
         <div className="grid content-start gap-2.5 @min-[38rem]/page:grid-cols-2 @min-[44rem]/page:gap-3.5 @min-[52rem]/page:flex @min-[52rem]/page:flex-col">
-          {watched && now !== null && <Attention watched={watched} now={now} />}
+          {watched && now !== null && <Attention watched={watched} placed={placed} now={now} />}
           {withTables && (
             <TablePanel
               tables={tables}

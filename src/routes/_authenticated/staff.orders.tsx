@@ -1,19 +1,25 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { LoadNote, StaleNote } from "@/components/LoadNote";
+import { numberOf, useWords } from "@/components/staff/handover/use-words";
+import { StaffModeIcon } from "@/components/staff/order-parts";
 import { OpenCards, PastCards } from "@/components/staff/OrderCards";
 import { OrdersBar } from "@/components/staff/OrdersBar";
 import { NotYourPage } from "@/components/staff/StaffShell";
 import { card, field, plainButton } from "@/components/staff/styles";
 import { useLayout, usePlace, type Layout } from "@/components/staff/use-layout";
+import { useTyped } from "@/components/staff/use-typed";
+import { isMeant, type Placed } from "@/lib/handover";
 import { useI18n, type Key } from "@/lib/i18n";
 import { useLoad } from "@/lib/load";
 import { toTable } from "@/lib/menu";
-import { PAST_MAX, PAST_STEP } from "@/lib/staff";
+import { isOpen, PAST_MAX, PAST_STEP } from "@/lib/staff";
 import { useDesk, usePastOrders } from "@/lib/staff-desk";
 import { staffHead } from "@/lib/staff-head";
 import { listOrders, readListed, sortOf, toNumber, type Listed, type Tab } from "@/lib/staff-list";
+import { useHandover } from "@/lib/use-handover";
 import { useWatch } from "@/lib/use-watch";
 import { cn } from "@/lib/utils";
 
@@ -25,34 +31,6 @@ export const Route = createFileRoute("/_authenticated/staff/orders")({
   ),
   component: OrdersPage,
 });
-
-/** How long somebody has to stop typing before the address, and with it the history, follows. */
-const PAUSE_MS = 250;
-
-/** What somebody is typing. It is there at once; `save` puts it in the address after a pause. */
-function useTyped(saved: string, save: (typed: string) => void): [string, (typed: string) => void] {
-  const [typed, setTyped] = useState(saved);
-  const last = useRef(saved);
-  useEffect(() => {
-    if (saved === last.current) return;
-    // Not from here: somebody followed a link.
-    last.current = saved;
-    setTyped(saved);
-  }, [saved]);
-  const keep = useRef(save);
-  useEffect(() => {
-    keep.current = save;
-  });
-  useEffect(() => {
-    if (typed === last.current) return;
-    const timer = window.setTimeout(() => {
-      last.current = typed;
-      keep.current(typed);
-    }, PAUSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [typed]);
-  return [typed, setTyped];
-}
 
 /** What a tab says when nothing is in it. */
 const NOTHING: Record<Tab, Key> = {
@@ -84,6 +62,7 @@ function OrdersPage() {
     [show, state, sort, typed],
   );
   const { rows, counts } = useMemo(() => listOrders(watched ?? [], listed), [watched, listed]);
+  const { placed, now: handoverNow } = useHandover();
 
   const bar = useRef<HTMLDivElement>(null);
   const view = [branchId, role, show, state, sort, typed].join();
@@ -93,7 +72,13 @@ function OrdersPage() {
   const inHistory = state === "history";
   const searching = toNumber(typed) !== null;
   const filtered = searching || show !== undefined;
-  const nothing = (
+  // What its rider has is neither open here nor over, but whoever types its number has to find it.
+  const away = searching
+    ? (placed?.filter(
+        ({ order }) => !isOpen(order) && (!show || order.mode === show) && isMeant(order, typed),
+      ) ?? [])
+    : [];
+  const nothing = away.length === 0 && (
     <div className="flex flex-col items-center gap-5 px-6 pt-16 pb-6 text-center text-muted-foreground">
       <p>{t(searching ? "noneFound" : show ? "noSuchOrders" : NOTHING[state ?? "active"])}</p>
       <div className="flex flex-wrap justify-center gap-3 text-foreground empty:hidden">
@@ -138,6 +123,7 @@ function OrdersPage() {
         }}
       />
       <div className="pt-3">
+        {away.length > 0 && handoverNow !== null && <Away placed={away} now={handoverNow} />}
         {inHistory ? (
           <History listed={{ show, sort, state, q }} now={now} layout={layout} nothing={nothing} />
         ) : (
@@ -165,6 +151,35 @@ const Found = ({ children }: { children: ReactNode }) => (
     {children}
   </p>
 );
+
+/** Orders that are looked after on the page for pickups and deliveries, and nowhere else. */
+function Away({ placed, now }: { placed: readonly Placed[]; now: number }) {
+  const { t } = useI18n();
+  const words = useWords();
+  return (
+    <section aria-label={t("handoverFound")} className={cn(card, "mb-3 px-4 pt-2.5 pb-1")}>
+      <h2 className="text-[0.95rem] font-bold text-muted-foreground">{t("handoverFound")}</h2>
+      <ul className="divide-y divide-line">
+        {placed.map(({ order, sign }) => (
+          <li key={order.id}>
+            <Link
+              to="/staff/orders/handover"
+              search={{ at: order.id }}
+              data-testid="away-order"
+              className="-mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 py-1.5 outline-hidden hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              <StaffModeIcon mode={order.mode} className="size-6" />
+              <span className="text-[1.1rem] font-extrabold">{numberOf(order)}</span>
+              <span className="min-w-0 flex-1 truncate">{order.name}</span>
+              <span className="text-right text-muted-foreground">{words.sign(sign, now)}</span>
+              <ChevronRight aria-hidden="true" className="size-4.5 text-muted-foreground" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** What the branch has nothing left to do for, a part at a time. */
 function History({

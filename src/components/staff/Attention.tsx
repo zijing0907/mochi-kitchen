@@ -1,17 +1,23 @@
+import { Link } from "@tanstack/react-router";
 import {
   Bike,
   ChevronRight,
   ClockAlert,
+  MapPinX,
   ShoppingBag,
   TriangleAlert,
+  Undo2,
+  UserCheck,
   Utensils,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 
-import { useI18n } from "@/lib/i18n";
+import { handoverNews, type HandoverNews, type Placed } from "@/lib/handover";
+import { useI18n, type Key } from "@/lib/i18n";
+import { useDesk } from "@/lib/staff-desk";
 import { useOrderName, usePaceText } from "@/lib/staff-label";
-import { needsSomebody, type Stage, type Watched } from "@/lib/staff-watch";
+import { needsSomebody, type Pace, type Stage, type Watched } from "@/lib/staff-watch";
 import { cn } from "@/lib/utils";
 
 import { TONES } from "./order-parts";
@@ -26,14 +32,71 @@ const ICONS: Partial<Record<Stage, LucideIcon>> = {
   uncollected: ShoppingBag,
   undispatched: Bike,
 };
+/** What did not reach its customer is no open order any more, but needs somebody all the same. */
+const NOT_ARRIVED: Record<
+  HandoverNews["kind"],
+  { icon: LucideIcon; tone: Pace["tone"]; why: Key }
+> = {
+  failed: { icon: MapPinX, tone: "urgent", why: "whyFailed" },
+  askManager: { icon: UserCheck, tone: "warn", why: "whyAskManager" },
+  isBack: { icon: Undo2, tone: "warn", why: "whyBack" },
+};
+
+type Alert = {
+  id: string;
+  icon: LucideIcon;
+  tone: Pace["tone"];
+  name: string;
+  why: string;
+  /** Where something can be done about it: its details, the page for pickups and deliveries, or the manager's own. */
+  at: "details" | "handover" | "failed";
+};
+
+const row =
+  "-mx-2 flex min-h-[3.55rem] items-center gap-3 rounded-lg px-2 py-1.5 outline-hidden hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
 /** The orders that need somebody now, each once and with its reason, most pressing first. */
-export function Attention({ watched, now }: { watched: readonly Watched[]; now: number }) {
+export function Attention({
+  watched,
+  placed,
+  now,
+}: {
+  watched: readonly Watched[];
+  /** Pickups and deliveries; null for whoever does not look after them, and until they are known. */
+  placed: readonly Placed[] | null;
+  now: number;
+}) {
   const { t, tn } = useI18n();
+  const { can } = useDesk();
   const orderName = useOrderName();
   const paceText = usePaceText();
   const [all, setAll] = useState(false);
-  const alerts = watched.filter(needsSomebody);
+  const notArrived = handoverNews(placed ?? []).map(({ order, kind }): Alert => {
+    const { why, ...look } = NOT_ARRIVED[kind];
+    return {
+      ...look,
+      id: order.id,
+      name: orderName({ ...order, tableNo: null }),
+      why: t(why),
+      at: kind === "askManager" && can("refunds") ? "failed" : "handover",
+    };
+  });
+  const waiting = watched.filter(needsSomebody).map((alert): Alert => {
+    const { order, pace } = alert;
+    const online = order.mode === "pickup" || order.mode === "delivery";
+    return {
+      id: order.id,
+      icon: ICONS[pace.stage] ?? ClockAlert,
+      tone: pace.tone,
+      name: orderName(order),
+      why: paceText(alert, now, true),
+      // There the customer can be called, and another rider asked for.
+      at: online && order.status === "ready" && can("orders") ? "handover" : "details",
+    };
+  });
+  const alerts = (["urgent", "warn"] as const).flatMap((tone) =>
+    [...notArrived, ...waiting].filter((alert) => alert.tone === tone),
+  );
   return (
     <section
       aria-label={t("needsAttention")}
@@ -52,27 +115,35 @@ export function Attention({ watched, now }: { watched: readonly Watched[]; now: 
         <p className="border-t border-line py-4 text-muted-foreground">{t("allCalm")}</p>
       )}
       <ul>
-        {(all ? alerts : alerts.slice(0, SHOWN)).map((alert) => {
-          const { order, pace } = alert;
-          const Icon = ICONS[pace.stage] ?? ClockAlert;
+        {(all ? alerts : alerts.slice(0, SHOWN)).map(({ id, icon: Icon, tone, name, why, at }) => {
+          const says = (
+            <>
+              <Icon aria-hidden="true" className={cn("size-6 shrink-0", TONES[tone].text)} />
+              <span className="min-w-0 flex-1 leading-snug">
+                <span className="block font-bold break-words">{name}</span>
+                <span className="block text-[0.88rem] text-muted-foreground">{why}</span>
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4.5 shrink-0 text-muted-foreground"
+              />
+            </>
+          );
           return (
-            <li key={order.id} className="border-t border-line">
-              <OrderLink
-                id={order.id}
-                className="-mx-2 flex min-h-[3.55rem] items-center gap-3 rounded-lg px-2 py-1.5 outline-hidden hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <Icon aria-hidden="true" className={cn("size-6 shrink-0", TONES[pace.tone].text)} />
-                <span className="min-w-0 flex-1 leading-snug">
-                  <span className="block font-bold break-words">{orderName(order)}</span>
-                  <span className="block text-[0.88rem] text-muted-foreground">
-                    {paceText(alert, now, true)}
-                  </span>
-                </span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4.5 shrink-0 text-muted-foreground"
-                />
-              </OrderLink>
+            <li key={id} className="border-t border-line">
+              {at === "details" ? (
+                <OrderLink id={id} className={row}>
+                  {says}
+                </OrderLink>
+              ) : at === "failed" ? (
+                <Link to="/staff/orders/$orderId/failed" params={{ orderId: id }} className={row}>
+                  {says}
+                </Link>
+              ) : (
+                <Link to="/staff/orders/handover" search={{ at: id }} className={row}>
+                  {says}
+                </Link>
+              )}
             </li>
           );
         })}

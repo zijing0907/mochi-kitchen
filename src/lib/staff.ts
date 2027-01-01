@@ -1,9 +1,9 @@
 import type { AddressFields, DeliveryPref } from "./delivery";
 import type { PaidWith } from "./menu";
-import { STATUSES, type Order } from "./order-types";
+import type { Order, Status } from "./order-types";
 import { openPresses, type Press, type Station } from "./kitchen";
 import type { OrderLine } from "./pricing";
-import type { Limits, ShownMode } from "./staff-watch";
+import type { BranchLimits, ShownMode } from "./staff-watch";
 
 /** What someone may do at a branch, in the order the pages show it. */
 export const PERMISSIONS = [
@@ -99,8 +99,10 @@ export type StaffOrder = Pick<
 > & {
   /** Nobody at the branch has started on it yet. */
   isNew: boolean;
-  /** When it reached the branch: ordered at a table, or paid for online. */
+  /** When it reached the branch: ordered at a table, paid for online, or sent back to be made again. */
   since: number;
+  /** When it was sent back, because it did not reach its customer. */
+  remadeAt: number | null;
   startedAt: number | null;
   lines: Omit<OrderLine, "unitPrice">[];
   /** Money and who the customer is: null for the kitchen, which needs neither. */
@@ -115,6 +117,10 @@ export type StaffOrder = Pick<
       })
     | null;
 };
+/** What the sound for a new order goes by: one that has to be made again is heard again. */
+export const callOf = ({ id, remadeAt }: Pick<StaffOrder, "id" | "remadeAt">): string =>
+  remadeAt === null ? id : `${id} ${remadeAt}`;
+
 /**
  * How far an order is while its branch still has something to do for it. One that waits for its customer
  * to pay is none yet, and with a rider it has left the branch.
@@ -137,10 +143,17 @@ export function moneyOf({ status, desk }: Pick<StaffOrder, "status" | "desk">): 
   if (payment === "void" || status === "cancelled") return "void";
   return payment === "offline" && billPaid === null ? "unknown" : "unpaid";
 }
-/** What was paid for has a receipt, and what was not given back can be. */
+/** What was paid for has a receipt. */
 export const hasReceipt = (state: MoneyState): boolean =>
   state === "paid" || state === "partly" || state === "refunded";
-export const canRefund = (state: MoneyState): boolean => state === "paid" || state === "partly";
+/**
+ * Whether something of it can still be given back. Of a delivery that did not arrive only the fee was kept, and that
+ * stays so.
+ */
+export function canRefund(order: Pick<StaffOrder, "status" | "desk">): boolean {
+  const state = moneyOf(order);
+  return state === "paid" || (state === "partly" && order.status !== "delivery_failed");
+}
 
 /** An order that its branch still has something to do for. */
 export type OpenOrder = StaffOrder & {
@@ -159,15 +172,13 @@ export type OpenOrder = StaffOrder & {
  * All of them, and what time it was at the server: the tablet's own clock can be wrong. `limits` is how long
  * an order may take at each branch.
  */
-export type OpenOrders = { at: number; orders: OpenOrder[]; limits: Record<string, Limits> };
+export type OpenOrders = { at: number; orders: OpenOrder[]; limits: Record<string, BranchLimits> };
 
-/** Everything else that was paid for or cancelled: it is over, or a rider has it. */
-export const PAST_STATUSES = STATUSES.filter(
-  (status) => status !== "awaiting_payment" && !isOpen({ status }),
-);
+/** It is over. What a rider has is not yet, see `handover.ts`. */
+export const PAST_STATUSES: readonly Status[] = ["done", "cancelled", "delivery_failed"];
 /** An order that its branch has nothing left to do for. */
 export type PastOrder = OpenOrder & {
-  /** When it got to where it is now: served, collected, cancelled, on its way. */
+  /** When it got to where it is now: served, collected, delivered, cancelled. */
   changedAt: number;
 };
 /** The first of them, and whether there are more. */

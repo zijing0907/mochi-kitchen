@@ -19,6 +19,7 @@ import {
   wantSound,
 } from "@/lib/chime";
 import { useI18n } from "@/lib/i18n";
+import { callOf } from "@/lib/staff";
 import { stateOf } from "@/lib/staff-watch";
 import { useNews } from "@/lib/use-news";
 import { useWatch } from "@/lib/use-watch";
@@ -50,7 +51,10 @@ export function OrderSound({ children }: { children: ReactNode }) {
 
   // As for the bell, a booked order is only there once it is time to start on it.
   const there = useMemo(
-    () => watched?.filter((one) => stateOf(one) !== "scheduled").map(({ order }) => order) ?? null,
+    () =>
+      watched
+        ?.filter((one) => stateOf(one) !== "scheduled")
+        .map(({ order }) => ({ id: callOf(order), isNew: order.isNew })) ?? null,
     [watched],
   );
   useNews(there, query.dataUpdatedAt, (news) => {

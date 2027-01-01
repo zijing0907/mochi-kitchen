@@ -8,7 +8,7 @@ import { useI18n } from "./i18n";
 import { FALLBACK_POLL_MS, STALE_ON_JOIN_MS, useLiveOrders, type RingReason } from "./live-orders";
 import { inTime } from "./load";
 import { getNotifications, getGuestNotifications, markNotificationsRead, markGuestNotificationsRead } from "./notifications.functions";
-import { EMPTY_COUNTS, NOTIFICATION_KEY, UNREAD_KEY, notificationMessage, shouldToast, type NotificationTab, type Cursor } from "./notifications";
+import { BAD_NEWS, EMPTY_COUNTS, NOTIFICATION_KEY, UNREAD_KEY, notificationMessage, shouldToast, type NotificationTab, type Cursor } from "./notifications";
 import { useStore } from "./store";
 import { SUPPORT_KEY } from "./support";
 
@@ -99,7 +99,7 @@ function useNotificationState() {
     for(const n of [...feed.items].reverse()) {
       if (!seen.current.has(n.id) && shouldToast(n,after.current,now,pathname) && shown<3) {
         const message=notificationMessage(n,lang,t);
-        if(n.event_type==="delivery_failed") toast.error(message,{id:n.id});else if(n.category==="support") toast(message,{id:n.id});else toast.success(message,{id:n.id});
+        if(BAD_NEWS.has(n.event_type)) toast.error(message,{id:n.id});else if(n.category==="support") toast(message,{id:n.id});else toast.success(message,{id:n.id});
         shown++;
       }
       seen.current.add(n.id);

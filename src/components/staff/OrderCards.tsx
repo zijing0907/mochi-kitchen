@@ -54,8 +54,6 @@ export function OpenCards({
   layout: Layout;
   view: string;
 }) {
-  const { t } = useI18n();
-  const { can } = useDesk();
   const paceText = usePaceText();
   const { doing } = useSteps();
   const { rows, hands, guard } = useSteady(wanted, all, view);
@@ -65,8 +63,6 @@ export function OpenCards({
       {rows.map((watched) => {
         const { order, pace, gone } = watched;
         const over = gone && !doing.has(order.id);
-        // Staff have no step for it: a rider comes and takes it.
-        const waits = order.mode === "delivery" && order.status === "ready" && can("orders");
         return (
           <Card
             key={order.id}
@@ -76,9 +72,7 @@ export function OpenCards({
             later={pace.stage === "later"}
             over={over}
             action={
-              over ? null : waits ? (
-                <p className="text-[0.92rem] text-muted-foreground">{t("riderNext")}</p>
-              ) : (
+              over ? null : (
                 <StepButton watched={watched} place="card" guard={guard} className="w-full" />
               )
             }
@@ -89,7 +83,7 @@ export function OpenCards({
   );
 }
 
-/** Orders that are over, or that a rider has. */
+/** Orders that are over. */
 export function PastCards({
   orders,
   now,

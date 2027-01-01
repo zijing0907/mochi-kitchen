@@ -209,6 +209,11 @@ export function maskPhone(phone: string | null): string | null {
   const parts = /^\+60(1\d)\d+(\d{4})$/.exec(phone ?? "");
   return parts && `0${parts[1]} ••• ${parts[2]}`;
 }
+/** "+60123334821" is "012-333 4821", the way people write and dial it here. */
+export function showPhone(phone: string | null): string | null {
+  const parts = /^\+60(1\d)(\d+)(\d{4})$/.exec(phone ?? "");
+  return parts ? `0${parts[1]}-${parts[2]} ${parts[3]}` : phone;
+}
 /** "jia@example.com" is "j•••@example.com". */
 export function maskEmail(email: string): string {
   const at = email.lastIndexOf("@");

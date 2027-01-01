@@ -1,25 +1,40 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { MapPin, Phone } from "lucide-react";
+import { MapPin, Navigation, Phone } from "lucide-react";
 import { lazy, useState } from "react";
 import { toast } from "sonner";
 
 import bearIcon from "@/assets/avatar.webp";
 import kitchenArt from "@/assets/kitchen.webp";
+import { DeliveryTrouble } from "@/components/DeliveryTrouble";
 import { GetHelpLink } from "@/components/GetHelpLink";
 import { LoadNote, StaleNote } from "@/components/LoadNote";
 import { MapArea } from "@/components/MapArea";
 import { CancelSheet, OrderLineList, OrderReview } from "@/components/OrderParts";
 import { PageHeader } from "@/components/PageHeader";
 import { PaymentSheet } from "@/components/PaymentSheet";
+import { PickupQr } from "@/components/PickupQr";
 import { ReorderSheet } from "@/components/ReorderSheet";
 import { useNow } from "@/hooks/use-now";
 import { useAuth } from "@/lib/auth";
-import { DELIVERY_STEPS, formatAddress, riderProgress } from "@/lib/delivery";
-import { useI18n } from "@/lib/i18n";
+import {
+  DELIVERY_STEPS,
+  formatAddress,
+  riderProgress,
+  type DeliveryStep,
+  type DemoTrouble,
+} from "@/lib/delivery";
+import { useI18n, type Key } from "@/lib/i18n";
 import { receiptKind } from "@/lib/order-history";
 import { useArrivalLabel, useStatusLabel } from "@/lib/order-label";
-import { cancellable, inProgress, type Order, type OrderDelivery } from "@/lib/order-types";
-import { mytTime, rm } from "@/lib/pickup";
+import {
+  calledNo,
+  cancellable,
+  inProgress,
+  isStuck,
+  type Order,
+  type OrderDelivery,
+} from "@/lib/order-types";
+import { directionsUrl, mytTime, rm } from "@/lib/pickup";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +66,14 @@ export const Route = createFileRoute("/delivery/$orderId")({
 
 const primary = "rounded-full bg-primary px-6 py-2 text-sm font-bold text-primary-foreground";
 const card = "mx-4 mt-3 rounded-xl bg-card p-4 shadow-xs";
+const demoButton =
+  "rounded-full border border-primary px-4 py-1.5 text-xs font-bold text-primary disabled:opacity-60";
 const RIDER_STEPS: readonly string[] = ["rider_assigned", "picked_up", "on_the_way", "arrived"];
+/** What the demo's own controls can let go wrong, and while an order is at which step. */
+const DEMO: readonly { what: DemoTrouble; at: readonly string[]; label: Key }[] = [
+  { what: "late", at: ["confirmed", "preparing", "ready"], label: "demoLate" },
+  { what: "unreached", at: ["on_the_way", "arrived"], label: "demoUnreached" },
+];
 
 /**
  * Confirmation and tracking for one delivery order. The order comes from the customer's own
@@ -108,16 +130,37 @@ function Details({ order, delivery }: { order: Order; delivery: OrderDelivery })
   const closed = cancelled || failed || delivered;
   const receipt = receiptKind({ key: order.id, at: order.placedAt, visit: null, orders: [order] });
   const branchName = order.branchWas?.name ?? branch?.name ?? null;
-  const reached = DELIVERY_STEPS.findIndex((s) => s === order.status);
+  // A rider is found while the kitchen is still busy, but is only waited for once it has finished.
+  const step: string =
+    order.status === "ready" && delivery.rider
+      ? ("rider_assigned" satisfies DeliveryStep)
+      : order.status;
+  const reached = DELIVERY_STEPS.findIndex((s) => s === step);
   const withRider = RIDER_STEPS.includes(order.status);
-  const progress =
+  const way =
     serverNow === null
       ? 0
       : riderProgress(order.status, delivery.stageAt, delivery.travelMinutes, serverNow);
+  // Whoever tries again was close to the door already.
+  const progress = delivery.trouble?.state === "retry" ? 0.8 + way * 0.2 : way;
+  /** It did not reach its customer, and nobody brings it there any more unless somebody decides so. */
+  const stuck = isStuck(delivery.trouble) ? delivery.trouble.state : null;
+  const backAt = (stuck !== null && delivery.trouble?.backAt) || null;
+  const atDoor =
+    stuck === null || (backAt === null && (stuck === "unreached" || stuck === "deciding"));
+  const collects = stuck === "hold" || stuck === "hold_over";
+  const collected = delivered && delivery.trouble?.state === "hold";
+  const tracked = !awaiting && !cancelled && !failed && atDoor && !collected;
+  // Once nobody opened the door it is only the way back that goes on by itself.
+  const moves =
+    delivery.simulated &&
+    !awaiting &&
+    inProgress(order.status) &&
+    (stuck === null || (backAt !== null && serverNow !== null && serverNow < backAt));
 
-  const advance = async () => {
+  const advance = async (demo?: DemoTrouble) => {
     setAdvancing(true);
-    const moved = await advanceDelivery(order.id);
+    const moved = await advanceDelivery(order.id, demo);
     setAdvancing(false);
     if (!moved) toast.error(t("demoAdvanceFailed"));
   };
@@ -132,10 +175,10 @@ function Details({ order, delivery }: { order: Order; delivery: OrderDelivery })
         >
           {statusLabel(order)}
         </p>
-        {!cancelled && !failed && (
+        {!cancelled && !failed && stuck === null && (
           <p className="mt-1 text-sm font-bold" data-testid="delivery-eta">
             {delivered
-              ? tn("deliveredAt", mytTime(delivery.stageAt))
+              ? tn(collected ? "collectedAt" : "deliveredAt", mytTime(delivery.stageAt))
               : `${t("estimatedArrival")} ${arrivalLabel(delivery)}`}
           </p>
         )}
@@ -176,19 +219,29 @@ function Details({ order, delivery }: { order: Order; delivery: OrderDelivery })
           )}
         </p>
       )}
-      {failed && (
-        <p role="alert" className={`${card} text-sm`}>
-          {t("deliveryFailedNote")}
+      <DeliveryTrouble order={order} className={`${card} text-sm`} />
+      {stuck === "hold" && <PickupQr orderId={order.id} number={calledNo(order)} />}
+      {collects && branch && (
+        <p className="mt-3 text-center">
+          <a
+            href={directionsUrl(branch)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full bg-secondary px-4 py-1.5 text-xs font-bold text-ink"
+          >
+            <Navigation className="h-3.5 w-3.5" />
+            {t("directions")}
+          </a>
         </p>
       )}
-      {delivered && (
+      {delivered && !collected && (
         <p data-testid="delivered-note" className={`${card} text-sm font-bold text-ink`}>
           {t("deliveredNote")}
         </p>
       )}
 
       {/* Map with the simulated rider */}
-      {!awaiting && !cancelled && branch && (
+      {!awaiting && !cancelled && atDoor && !collected && branch && (
         <section className={card}>
           <MapArea failed={t("trackMapFailed")}>
             <TrackMap
@@ -211,49 +264,67 @@ function Details({ order, delivery }: { order: Order; delivery: OrderDelivery })
       )}
 
       {/* Progress */}
-      {!awaiting && !cancelled && !failed && (
+      {(tracked || moves) && (
         <section className={card}>
-          <ol className="space-y-2 text-sm" data-testid="tracker">
-            {DELIVERY_STEPS.map((step, index) => {
-              const done = index <= reached;
-              return (
-                <li
-                  key={step}
-                  aria-current={index === reached ? "step" : undefined}
-                  className={cn(
-                    "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3",
-                    index === reached
-                      ? "font-bold text-ink"
-                      : done
-                        ? "text-foreground/80"
-                        : "text-muted-foreground",
-                  )}
-                >
-                  <span
+          {tracked && (
+            <ol className="space-y-2 text-sm" data-testid="tracker">
+              {DELIVERY_STEPS.map((step, index) => {
+                const done = index <= reached;
+                return (
+                  <li
+                    key={step}
+                    aria-current={index === reached ? "step" : undefined}
                     className={cn(
-                      "h-3 w-3 rounded-full",
-                      done ? "bg-primary" : "bg-muted",
-                      index === reached && "ring-4 ring-secondary",
+                      "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3",
+                      index === reached
+                        ? "font-bold text-ink"
+                        : done
+                          ? "text-foreground/80"
+                          : "text-muted-foreground",
                     )}
-                  />
-                  <span className="truncate">
-                    {statusLabel({ mode: "delivery", status: step })}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-          {delivery.simulated && inProgress(order.status) && (
-            <div className="mt-4 border-t border-border pt-3">
-              <button
-                type="button"
-                disabled={advancing}
-                onClick={() => void advance()}
-                data-testid="demo-advance"
-                className="rounded-full border border-primary px-4 py-1.5 text-xs font-bold text-primary disabled:opacity-60"
-              >
-                {t("demoAdvance")}
-              </button>
+                  >
+                    <span
+                      className={cn(
+                        "h-3 w-3 rounded-full",
+                        done ? "bg-primary" : "bg-muted",
+                        index === reached && "ring-4 ring-secondary",
+                      )}
+                    />
+                    <span className="truncate">
+                      {statusLabel({ mode: "delivery", status: step })}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {moves && (
+            <div className={cn(tracked && "mt-4 border-t border-border pt-3")}>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={advancing}
+                  onClick={() => void advance()}
+                  data-testid="demo-advance"
+                  className={demoButton}
+                >
+                  {t("demoAdvance")}
+                </button>
+                {DEMO.filter(
+                  ({ at }) => stuck === null && delivery.rider && at.includes(order.status),
+                ).map(({ what, label }) => (
+                  <button
+                    key={what}
+                    type="button"
+                    disabled={advancing}
+                    onClick={() => void advance(what)}
+                    data-testid={`demo-${what}`}
+                    className={demoButton}
+                  >
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
               <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                 {t("demoAdvanceHint")}
               </p>
@@ -263,10 +334,10 @@ function Details({ order, delivery }: { order: Order; delivery: OrderDelivery })
       )}
 
       {/* Rider */}
-      {!awaiting && !cancelled && !failed && !delivered && (
+      {tracked && !delivered && (
         <section className={card} data-testid="rider-card">
           <h2 className="text-xs font-bold">{t("riderTitle")}</h2>
-          {withRider && delivery.rider ? (
+          {delivery.rider ? (
             <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-blush-soft">
                 <img src={bearIcon} alt="" className="h-8 w-8 object-contain" />
@@ -339,7 +410,7 @@ function Details({ order, delivery }: { order: Order; delivery: OrderDelivery })
             <dt className="text-muted-foreground">{t("payment")}</dt>
             <dd className="font-bold" data-testid="delivery-payment">
               {order.payment === "paid"
-                ? `${t("paidDemo")}${order.paymentMethod ? ` · ${t(order.paymentMethod)}` : ""}`
+                ? `${t(order.refundedSen > 0 ? "partlyRefunded" : "paidDemo")}${order.paymentMethod ? ` · ${t(order.paymentMethod)}` : ""}`
                 : order.payment === "refunded"
                   ? t("refundedDemo")
                   : t("notPaid")}
@@ -412,7 +483,7 @@ function Details({ order, delivery }: { order: Order; delivery: OrderDelivery })
         <Link to="/orders" className="text-xs text-primary underline">
           {t("backToOrders")}
         </Link>
-        {!closed && !cancellable(order) && (
+        {!closed && stuck === null && !cancellable(order) && (
           <p className="px-8 text-center text-xs text-muted-foreground" data-testid="cancel-closed">
             {t("cancelNotAvailable")}
           </p>

@@ -22,6 +22,7 @@ import {
   ttdi,
   worksAs,
 } from "./app";
+import { makeStep } from "./handover-data";
 import {
   ago,
   makeDelivery,
@@ -40,6 +41,7 @@ vi.mock("@/lib/staff", async (load) => ({
 }));
 
 const PAGE = "/staff/orders";
+const STEP = "5e5e5e5e-0000-4000-8000-000000000001";
 type Layout = "list" | "grid";
 
 const cards = () => screen.queryAllByTestId("staff-order");
@@ -149,7 +151,7 @@ describe("what a card says", () => {
       [
         "Pickup P052",
         "Ready",
-        "Uncollected 15 min",
+        "Uncollected 17 min",
         "RM 44.00",
         "Paid online",
         "",
@@ -571,33 +573,50 @@ describe.each(["list", "grid"] as const)("the button in the %s", (which) => {
     expect(page.url()).toBe(PAGE);
   });
 
-  it("asks before a pickup is handed over for good", async () => {
+  it("asks before a pickup is handed over, which can be undone", async () => {
     const order = makeOrder({ status: "ready", readyAt: ago(1) });
     setOrders(order);
-    movesOn(order, { status: "done", completedAt: ago(0) });
+    fake.collectPickup.mockImplementation(async () => {
+      setOrders();
+      return { result: "done", step: makeStep("collected", { id: STEP }) };
+    });
+    fake.undoHandover.mockImplementation(async () => {
+      setOrders(order);
+      return "undone";
+    });
     await openPage();
     fireEvent.click(buttonIn("Pickup P001")!);
-    expect(fake.moveOrder).not.toHaveBeenCalled();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Not yet" }),
     );
     await settle();
-    expect(fake.moveOrder).not.toHaveBeenCalled();
+    expect(fake.collectPickup).not.toHaveBeenCalled();
     fireEvent.click(buttonIn("Pickup P001")!);
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: /^(Yes|Confirm|Hand)/ }),
     );
     await settle();
-    expect(fake.moveOrder).toHaveBeenCalledExactlyOnceWith({
-      data: { id: order.id, status: "done" },
+    expect(fake.collectPickup).toHaveBeenCalledExactlyOnceWith({
+      data: { orderId: order.id, scan: null, requestId: expect.any(String) },
+    });
+    expect(fake.moveOrder).not.toHaveBeenCalled();
+    expect(buttonIn("Pickup P001")).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByText("Pickup P001 collected")).toBeVisible();
+    tap("Undo");
+    await settle();
+    expect(fake.undoHandover).toHaveBeenCalledExactlyOnceWith({ data: { stepId: STEP } });
+    await waitFor(() => expect(buttonIn("Pickup P001")).toHaveTextContent("Mark collected"), {
+      timeout: 3_000,
     });
   });
 
-  it("is not there for a delivery that waits for a rider", async () => {
-    setOrders(makeDelivery({ status: "ready", readyAt: ago(1) }));
-    await openPage();
-    expect(buttonIn("Delivery #0003")).toBeNull();
-    expect(card("Delivery #0003")).toHaveTextContent("Waits for a rider");
+  it("leads to where a delivery is handed to its rider", async () => {
+    const order = makeDelivery({ status: "ready", readyAt: ago(1) });
+    setOrders(order);
+    const page = await openPage();
+    fireEvent.click(within(card("Delivery #0003")).getByRole("link", { name: /^Hand to rider/ }));
+    await settle();
+    expect(page.url()).toBe(`/staff/orders/handover?at=${order.id}`);
   });
 
   it("leaves out a tap that was meant for what the button said a moment ago", async () => {
@@ -731,7 +750,6 @@ describe("the history", () => {
         /Unpaid|Paid online|Paid|Refunded|Not paid/.exec(one.textContent)?.[0],
       ]);
     const expected = [
-      ["Delivery #0006", "On the way", "11:55 AM", "Paid online"],
       ["Table A02", "Served", "11:50 AM", "Unpaid"],
       ["Table A01", "Served", "11:40 AM", "Paid"],
       ["Pickup P003", "Cancelled", "11:30 AM", "Refunded"],
@@ -787,7 +805,7 @@ describe("the history", () => {
       await pass(100);
     }
     expect(fake.asked.get("pastOrders")).toBe(asked);
-    expect(names()).toHaveLength(6);
+    expect(names()).toHaveLength(5);
     await pass(250);
     expect(fake.asked.get("pastOrders")).toBe(asked + 1);
     expect(names()).toEqual(["Pickup P009"]);
@@ -801,7 +819,17 @@ describe("the history", () => {
     expect(screen.queryByText("No finished orders yet.")).toBeNull();
     fake.trouble.clear();
     tap("Try again");
-    await waitFor(() => expect(names()).toHaveLength(6));
+    await waitFor(() => expect(names()).toHaveLength(5));
+  });
+
+  it("does not have what a rider has yet, which is found by its number all the same", async () => {
+    over();
+    const page = await open(`${PAGE}?q=0006`);
+    const away = screen.getByTestId("away-order");
+    expect(away).toHaveTextContent("#0006");
+    fireEvent.click(away);
+    await settle();
+    expect(page.url()).toMatch(/^\/staff\/orders\/handover\?at=/);
   });
 
   it("is not for the kitchen, not even from its address", async () => {

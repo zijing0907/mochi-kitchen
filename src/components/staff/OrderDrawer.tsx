@@ -10,6 +10,7 @@ import {
   CreditCard,
   Ellipsis,
   MapPin,
+  PackageCheck,
   Phone,
   ReceiptText,
   StickyNote,
@@ -29,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatAddress } from "@/lib/delivery";
+import { isOut } from "@/lib/handover";
 import { useI18n } from "@/lib/i18n";
 import { useLoad, type Load } from "@/lib/load";
 import { useStatusLabel } from "@/lib/order-label";
@@ -197,9 +199,12 @@ function usePaid(order: OpenOrder) {
   return {
     unpaid: may && state === "unpaid",
     receipt: may && hasReceipt(state),
-    refund: may && canRefund(state),
+    refund: may && canRefund(order),
   };
 }
+/** Whether it is handed over, or on its way, on the page for pickups and deliveries. */
+const isOnline = ({ mode, ...order }: OpenOrder) =>
+  (mode === "pickup" || mode === "delivery") && (isOpen(order) || isOut(order));
 const PAPERS = {
   receipt: { to: "/staff/orders/$orderId/receipt", label: "receiptTitle", icon: ReceiptText },
   refund: { to: "/staff/orders/$orderId/refund", label: "refundTitle", icon: Undo2 },
@@ -215,6 +220,7 @@ function MoreMenu({
   onCancel: (() => void) | null;
 }) {
   const { t, tn } = useI18n();
+  const { can } = useDesk();
   const paid = usePaid(order);
   const phone = order.desk?.customerPhone;
   const copy = async () => {
@@ -241,6 +247,14 @@ function MoreMenu({
               <Phone aria-hidden="true" />
               {tn("callCustomer", phone)}
             </a>
+          </DropdownMenuItem>
+        )}
+        {can("orders") && isOnline(order) && (
+          <DropdownMenuItem asChild className={menuItem}>
+            <Link to="/staff/orders/handover" search={{ at: order.id }}>
+              <PackageCheck aria-hidden="true" />
+              {t("handoverPage")}
+            </Link>
           </DropdownMenuItem>
         )}
         {onCancel && (
@@ -371,6 +385,14 @@ function OrderBody({
         )}
         {working ? (
           <StepButton watched={watched} place="details" className="flex-[1.4]" />
+        ) : isOnline(order) ? (
+          // Its rider has it, and whatever becomes of it is looked after there.
+          can("orders") && (
+            <Link to="/staff/orders/handover" search={{ at: order.id }} className={mainAction}>
+              <PackageCheck aria-hidden="true" className="size-6" />
+              {t("handoverPage")}
+            </Link>
+          )
         ) : paid.unpaid && billId ? (
           <button
             type="button"

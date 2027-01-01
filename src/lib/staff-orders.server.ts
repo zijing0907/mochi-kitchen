@@ -4,8 +4,12 @@ import { ORDER_COLUMNS, toOrder, type OrderRow } from "./orders.server";
 import type { Actor, MoveResult, StaffOrder } from "./staff";
 import { by } from "./staff-actor.server";
 
-export const STAFF_ORDER_COLUMNS = `${ORDER_COLUMNS}, started_at` as const;
-export type StaffOrderRow = OrderRow & { user_id: string | null; started_at: string | null };
+export const STAFF_ORDER_COLUMNS = `${ORDER_COLUMNS}, started_at, remade_at` as const;
+export type StaffOrderRow = OrderRow & {
+  user_id: string | null;
+  started_at: string | null;
+  remade_at: string | null;
+};
 
 /** A round at a table is "preparing" from the start, so its status alone does not say whether anybody is on it. */
 export const isNew = ({
@@ -29,6 +33,7 @@ export function toStaffOrder(
   const o = toOrder(row);
   // A demo delivery that got here by itself has only its status to go by.
   const started = row.started_at ?? (row.status === "preparing" ? row.status_changed_at : null);
+  const remadeAt = row.remade_at ? Date.parse(row.remade_at) : null;
   return {
     id: o.id,
     orderNo: o.orderNo,
@@ -39,7 +44,8 @@ export function toStaffOrder(
     branchId: o.branchId,
     status: o.status,
     isNew: isNew(row),
-    since: o.paidAt ?? o.placedAt,
+    since: remadeAt ?? o.paidAt ?? o.placedAt,
+    remadeAt,
     startedAt: isNew(row) || !started ? null : new Date(started).getTime(),
     readyAt: o.readyAt,
     collectAt: o.collectAt,

@@ -19,6 +19,7 @@ import {
   type DeliveryDetails,
   type DeliveryPlace,
   type DeliveryRules,
+  type DemoTrouble,
 } from "./delivery";
 import {
   cancelDelivery as cancelDeliveryFn,
@@ -243,8 +244,8 @@ type Store = {
     order: Pick<Order, "id" | "mode">,
     reason?: CancelReason | null,
   ) => Promise<CancelResult>;
-  /** Demo control: moves a simulated delivery one step on. The server decides whether it may. */
-  advanceDelivery: (orderId: string) => Promise<boolean>;
+  /** Demo controls: moves a simulated delivery one step on, or lets something go wrong with it. The server decides whether it may. */
+  advanceDelivery: (orderId: string, demo?: DemoTrouble) => Promise<boolean>;
   /** Rates a collected or delivered order, once. */
   reviewDelivery: (
     orderId: string,
@@ -1045,13 +1046,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const sendGuestSync = useServerFn(syncGuestDeliveries);
   const syncing = useRef<Promise<SyncResult> | null>(null);
   const syncDelivery = useCallback(
-    (advance: string | null): Promise<SyncResult> => {
+    (advance: string | null, demo: DemoTrouble | null = null): Promise<SyncResult> => {
       if (syncing.current && advance === null) return syncing.current;
       const run = async (): Promise<SyncResult> => {
         if (!userId && !guestToken) return { changed: 0, now: Date.now() };
         const result = userId
-          ? await sendSync({ data: { advance } })
-          : await sendGuestSync({ data: { advance, guestToken: guestToken ?? "" } });
+          ? await sendSync({ data: { advance, demo } })
+          : await sendGuestSync({ data: { advance, demo, guestToken: guestToken ?? "" } });
         const offset = result.now - Date.now();
         // Small differences are just the time the request took.
         setClockOffset((prev) => (Math.abs(prev - offset) > 2000 ? offset : prev));
@@ -1081,9 +1082,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [simulating, syncDelivery]);
   const advanceDelivery = useCallback(
-    async (orderId: string): Promise<boolean> => {
+    async (orderId: string, demo?: DemoTrouble): Promise<boolean> => {
       try {
-        return (await syncDelivery(orderId)).changed > 0;
+        return (await syncDelivery(orderId, demo)).changed > 0;
       } catch {
         return false;
       }

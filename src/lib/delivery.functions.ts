@@ -5,7 +5,13 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import { readDeliveryRules } from "./branches.server";
 import { cartSchema } from "./cart-schema";
-import { ADDRESS_LABELS, DELIVERY_PREFS, type DeliveryRules, type FoundPlace } from "./delivery";
+import {
+  ADDRESS_LABELS,
+  DELIVERY_PREFS,
+  DEMO_TROUBLES,
+  type DeliveryRules,
+  type FoundPlace,
+} from "./delivery";
 import {
   advanceDeliveries,
   cancelDeliveryOrder,
@@ -160,15 +166,19 @@ export const cancelGuestDelivery = createServerFn({ method: "POST" })
   .inputValidator((d) => guestOrderInput.parse(d))
   .handler(({ data }): Promise<CancelResult> => cancelDeliveryOrder({ ...data, userId: null }));
 
-// `advance` names an order for the demo control; the database only moves the caller's own simulated order.
-const syncInput = z.object({ advance: z.string().uuid().nullable() });
+// `advance` names an order for the demo controls; the database only moves the caller's own simulated order.
+const syncInput = z.object({
+  advance: z.string().uuid().nullable(),
+  // Left out by a page that was opened before there was such a thing.
+  demo: z.enum(DEMO_TROUBLES).nullable().default(null),
+});
 
 /** Brings a member's simulated deliveries up to date on the server's clock. */
 export const syncDeliveries = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => syncInput.parse(d))
   .handler(({ data, context }): Promise<SyncResult> =>
-    advanceDeliveries({ userId: context.userId, guestToken: null, advance: data.advance }),
+    advanceDeliveries({ ...data, userId: context.userId, guestToken: null }),
   );
 
 /** Brings a guest's simulated deliveries up to date. Needs the browser's private code. */

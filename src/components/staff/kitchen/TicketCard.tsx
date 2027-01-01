@@ -126,10 +126,21 @@ function Items({
 }
 
 /** What has to be read before the items. */
-function Bands({ order: { note }, notices }: { order: KitchenOrder; notices: readonly Notice[] }) {
+function Bands({
+  order: { note, again },
+  notices,
+}: {
+  order: KitchenOrder;
+  notices: readonly Notice[];
+}) {
   const { t } = useI18n();
   return (
     <>
+      {again && (
+        <p className="shrink-0 border-b border-line bg-alert-soft px-[0.6em] py-[0.3em] text-[1.3em] leading-[1.25] font-bold text-alert">
+          {t("ticketAgain")}
+        </p>
+      )}
       {notices.length > 0 && (
         <p className="shrink-0 bg-foreground px-[0.62em] py-[0.24em] text-[1.3em] leading-[1.25] font-bold text-card">
           {t("ticketChanged")}

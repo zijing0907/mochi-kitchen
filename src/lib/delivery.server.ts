@@ -3,7 +3,12 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Tables } from "@/integrations/supabase/types";
 
 import type { Cart } from "./cart";
-import { ADDRESS_LABELS, type DeliveryDetails, type DeliveryPlace } from "./delivery";
+import {
+  ADDRESS_LABELS,
+  type DeliveryDetails,
+  type DeliveryPlace,
+  type DemoTrouble,
+} from "./delivery";
 import { allDishes, type PaymentMethod } from "./menu";
 import type {
   CancelResult,
@@ -181,24 +186,33 @@ export async function cancelDeliveryOrder(input: {
 
 /**
  * Brings the caller's simulated deliveries up to date on the database's clock. `advance` is the demo
- * control: that order moves one step now. The database refuses anything that is not the caller's own
- * simulated, paid delivery, so calling this again and again only ever does what time allows.
+ * control: that order moves one step now, or what `demo` says goes wrong with it instead. The database
+ * refuses anything that is not the caller's own simulated, paid delivery, so calling this again and
+ * again only ever does what time allows.
  */
 export async function advanceDeliveries(input: {
   userId: string | null;
   guestToken: string | null;
   advance: string | null;
+  demo?: DemoTrouble | null;
 }): Promise<SyncResult> {
-  const { data, error } = await supabaseAdmin.rpc("advance_delivery_orders", {
-    p_user_id: input.userId as string,
-    p_guest_token: input.guestToken as string,
-    p_force_order_id: input.advance as string,
-  });
+  const whose = { p_user_id: input.userId as string, p_guest_token: input.guestToken as string };
+  const { data, error } =
+    input.advance && input.demo
+      ? await supabaseAdmin.rpc("demo_delivery", {
+          ...whose,
+          p_order_id: input.advance,
+          p_what: input.demo,
+        })
+      : await supabaseAdmin.rpc("advance_delivery_orders", {
+          ...whose,
+          p_force_order_id: input.advance as string,
+        });
   if (error) {
     console.error("advance_delivery_orders failed", error);
     throw new Error("Could not update the delivery");
   }
-  return { changed: data ?? 0, now: Date.now() };
+  return { changed: Number(data ?? 0), now: Date.now() };
 }
 
 /** Saves the customer's rating of a delivered order; an order is rated once. */

@@ -184,8 +184,11 @@ export type AskResult =
   | { result: "changed"; amount: number }
   | { result: "forbidden" | "gone" | "refunded" | "nothing" | "no_other" | "failed" };
 
-/** Why a PIN approved nothing: a wrong one, too many of them, or whoever asked for it themselves. */
-export type PinTrouble = { result: "wrong"; left: number } | { result: "paused" | "own" };
+/**
+ * Why a PIN approved nothing: a wrong one, too many of them, whoever asked for it themselves ("own"), or the manager
+ * whose own it has to be has none yet ("none").
+ */
+export type PinTrouble = { result: "wrong"; left: number } | { result: "paused" | "own" | "none" };
 export type ApproveResult =
   | { result: "approved" | "changed"; refund: Refund }
   | PinTrouble

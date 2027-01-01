@@ -13,7 +13,7 @@ export function CounterHead({
 }: {
   title: string;
   onBack?: (() => void) | undefined;
-  className?: string | false;
+  className?: string | false | undefined;
   children?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -44,6 +44,8 @@ export function CounterHead({
 export function CounterPage({
   title,
   count,
+  tools,
+  columns = "md:grid-cols-[clamp(17rem,40.5%,27rem)_minmax(0,1fr)]",
   onBack,
   open,
   list,
@@ -51,6 +53,10 @@ export function CounterPage({
 }: {
   title: string;
   count?: number | undefined;
+  /** What belongs to the whole page, on the right of its title. On a phone it is below. */
+  tools?: ReactNode;
+  /** How wide the two parts are. */
+  columns?: string;
   onBack: () => void;
   /** Something was chosen, so that is what a phone shows. */
   open: boolean;
@@ -60,14 +66,28 @@ export function CounterPage({
   const beside = open && "max-md:invisible";
   return (
     <div className="flex min-h-full flex-col px-3 pb-3 md:px-4.5 md:pb-4 panels:h-full">
-      <CounterHead title={title} onBack={onBack} className={beside}>
+      <CounterHead
+        title={title}
+        onBack={onBack}
+        className={cn(beside, tools && "flex-wrap max-md:pb-3 md:min-h-17 md:flex-nowrap")}
+      >
         {count !== undefined && (
           <span className="ml-1.5 min-w-7.5 rounded-full bg-busy-soft px-2.5 py-0.5 text-center font-bold tabular-nums">
             {count}
           </span>
         )}
+        {tools && (
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2.5 max-md:basis-full md:pl-4">
+            {tools}
+          </div>
+        )}
       </CounterHead>
-      <div className="grid flex-1 gap-3.5 md:grid-cols-[clamp(17rem,40.5%,27rem)_minmax(0,1fr)] panels:min-h-0 panels:grid-rows-[minmax(0,1fr)]">
+      <div
+        className={cn(
+          "grid flex-1 gap-3.5 panels:min-h-0 panels:grid-rows-[minmax(0,1fr)]",
+          columns,
+        )}
+      >
         <div
           className={cn(
             "flex min-w-0 flex-col rounded-2xl border border-line bg-card p-3 md:p-4 panels:min-h-0",

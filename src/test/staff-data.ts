@@ -38,6 +38,7 @@ export const makeOrder = (over: Partial<OrderDetails> = {}): OrderDetails => {
     isNew: status === "scheduled" || status === "confirmed",
     // One that is only said to have been started came in at that moment.
     since: over.placedAt ?? over.startedAt ?? Date.now(),
+    remadeAt: null,
     startedAt: null,
     readyAt: null,
     collectAt: ago(-60),

@@ -173,6 +173,10 @@ export const DELIVERY_STEPS = [
 ] as const;
 export type DeliveryStep = (typeof DELIVERY_STEPS)[number];
 
+/** What the demo's controls can make go wrong: the rider is held up, or finds nobody at the door. */
+export const DEMO_TROUBLES = ["late", "unreached"] as const;
+export type DemoTrouble = (typeof DEMO_TROUBLES)[number];
+
 /** How long a simulated order stays in a step. The database keeps the same table and is the one that counts. */
 export function stepSeconds(step: DeliveryStep, prepMinutes: number, travel: number): number {
   switch (step) {
