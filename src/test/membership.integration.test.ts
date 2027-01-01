@@ -1,6 +1,7 @@
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { mytClock } from "@/lib/pickup";
 vi.setConfig({ testTimeout: 20000, hookTimeout: 60000 });
 const enabled = process.env["MEMBERSHIP_DB_TEST"] === "1";
 let client: ReturnType<typeof createClient<Database>> | undefined;
@@ -184,7 +185,7 @@ describe.skipIf(!enabled)("membership database transactions", () => {
   });
   it("birthday is locked, issued once and an unused voucher swaps after upgrade", async () => {
     const id = await member();
-    const today = new Date().toISOString().slice(5, 10);
+    const today = mytClock(Date.now()).date.slice(5);
     await db()
       .from("profiles")
       .update({

@@ -1,11 +1,13 @@
+import { isBilled } from "@/lib/order-types";
 import type { CustomerBill, OpenOrder, OrderDetails, StaffTable } from "@/lib/staff";
 import { isOpen } from "@/lib/staff";
 
 /** The id of `klcc` in ./app, which would bring the whole app along. */
-const KLCC = "11111111-1111-4111-8111-111111111111";
+export const KLCC = "11111111-1111-4111-8111-111111111111";
 
 let made = 0;
-const id = () => `00000000-0000-4000-8000-${String(++made).padStart(12, "0")}`;
+export const nextId = () => `00000000-0000-4000-8000-${String(++made).padStart(12, "0")}`;
+const id = nextId;
 /** Numbers start at 1 again. */
 export const startOver = () => {
   made = 0;
@@ -26,6 +28,7 @@ export const makeOrder = (over: Partial<OrderDetails> = {}): OrderDetails => {
     when: "asap",
     tableNo: null,
     tableId: null,
+    billId: null,
     round: null,
     branchId: KLCC,
     status,
@@ -41,6 +44,7 @@ export const makeOrder = (over: Partial<OrderDetails> = {}): OrderDetails => {
     desk: {
       total: 44,
       payment: "paid",
+      refundedSen: 0,
       billPaid: null,
       guest: true,
       customerName: "Gina Guest",
@@ -81,6 +85,7 @@ export const makeRound = (table: StaffTable, over: Partial<OrderDetails> = {}): 
     mode: "dinein",
     tableNo: table.no,
     tableId: table.id,
+    billId: over.billId ?? `b${order.id.slice(1)}`,
     round: over.round ?? 1,
     branchId: table.branchId,
     collectAt: null,
@@ -96,6 +101,15 @@ export const makeRound = (table: StaffTable, over: Partial<OrderDetails> = {}): 
     money: over.money ?? { ...money!, method: null },
   };
 };
+/** Sold at the counter, and paid for there. */
+export const makeTakeaway = (over: Partial<OrderDetails> = {}): OrderDetails =>
+  makeOrder({
+    mode: "takeaway",
+    pickupNo: null,
+    collectAt: null,
+    status: "confirmed",
+    ...over,
+  });
 export const makeDelivery = (over: Partial<OrderDetails> = {}): OrderDetails =>
   makeOrder({
     mode: "delivery",
@@ -120,7 +134,7 @@ export const makeBill = (
   rounds: readonly OrderDetails[],
   over: Partial<CustomerBill> = {},
 ): CustomerBill => {
-  const counted = rounds.filter(({ status }) => status !== "cancelled");
+  const counted = rounds.filter(({ status, desk }) => isBilled({ status, ...desk! }));
   const sum = (what: "subtotal" | "discount" | "total") =>
     counted.reduce((all, { money }) => all + money![what], 0);
   return {
@@ -134,6 +148,7 @@ export const makeBill = (
       placedAt: round.placedAt,
       mode: round.mode,
       status: round.status,
+      payment: round.desk!.payment,
       isNew: round.isNew,
       lines: lines.map((line) => ({ ...line, unitPrice: money!.prices[line.key]! })),
       total: money!.total,
@@ -141,6 +156,7 @@ export const makeBill = (
     subtotal: sum("subtotal"),
     discount: sum("discount"),
     total: sum("total"),
+    refundedSen: counted.reduce((all, { desk }) => all + desk!.refundedSen, 0),
     ...over,
   };
 };

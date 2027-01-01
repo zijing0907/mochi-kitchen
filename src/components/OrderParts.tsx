@@ -1,4 +1,4 @@
-import { Bike, ShoppingBag, Star, UtensilsCrossed, Zap } from "lucide-react";
+import { Bike, CupSoda, ShoppingBag, Star, UtensilsCrossed, Zap } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -6,14 +6,20 @@ import bearIcon from "@/assets/avatar.webp";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useI18n } from "@/lib/i18n";
 import { allDishes, choiceNames, type Mode } from "@/lib/menu";
-import type { Visit } from "@/lib/order-history";
+import { refundOf, type OrderGroup } from "@/lib/order-history";
 import { CANCEL_REASONS, type CancelReason, type Order } from "@/lib/order-types";
 import { rm } from "@/lib/pickup";
 import type { OrderLine } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const MODE_ICONS = { dinein: UtensilsCrossed, pickup: ShoppingBag, delivery: Bike, express: Zap };
+const MODE_ICONS = {
+  dinein: UtensilsCrossed,
+  pickup: ShoppingBag,
+  delivery: Bike,
+  takeaway: CupSoda,
+  express: Zap,
+};
 
 export function ModeIcon({ mode, className }: { mode: Mode; className?: string }) {
   const Icon = MODE_ICONS[mode];
@@ -103,19 +109,22 @@ export function OrderLineList({
 }
 
 /**
- * How an order's money stands, kept apart from how far the order itself has got: a cancelled
+ * How an entry's money stands, kept apart from how far the order itself has got: a cancelled
  * order may be refunded or never charged, and a served dine-in round may still be unpaid.
  */
-export function usePaymentLabel(): (
-  order: Pick<Order, "mode" | "payment" | "cancelReason">,
-  visit?: Visit | null,
-) => string | null {
+export function usePaymentLabel(): (group: OrderGroup) => string | null {
   const { t } = useI18n();
   return useCallback(
-    (order, visit) => {
+    (group) => {
+      const { visit, orders } = group;
+      const order = orders.at(-1);
+      if (!order) return null;
+      const refund = refundOf(group);
+      const atCounter = visit !== null || order.mode === "takeaway";
+      if (refund === "some") return t("partlyRefunded");
+      if (refund === "all") return t(atCounter ? "refundedStamp" : "refundedDemo");
       if (visit) return t(visit.paid ? "paidCounter" : "unpaidCounter");
-      if (order.payment === "paid") return t("paidDemo");
-      if (order.payment === "refunded") return t("refundedDemo");
+      if (order.payment === "paid") return t(atCounter ? "paidCounter" : "paidDemo");
       if (order.cancelReason === "payment_expired") return t("reason_payment_expired");
       if (order.payment === "pending" || order.payment === "void") return t("notPaid");
       return order.mode === "dinein" ? t("payAtCounter") : null;
@@ -123,6 +132,13 @@ export function usePaymentLabel(): (
     [t],
   );
 }
+
+/** Why an order is still there after the customer wanted to cancel it. */
+export const CANCEL_REFUSED = {
+  too_late: "cancelTooLate",
+  refunding: "cancelRefunding",
+  failed: "orderFailed",
+} as const;
 
 /**
  * Asks before cancelling a pick-up or delivery order, says what happens to the money, and lets the
@@ -149,7 +165,7 @@ export function CancelSheet({
     try {
       const result = await cancelOrder(order, reason);
       if (result.ok) toast(t("orderCancelled"));
-      else toast.error(t(result.error === "too_late" ? "cancelTooLate" : "orderFailed"));
+      else toast.error(t(CANCEL_REFUSED[result.error]));
     } catch {
       toast.error(t("orderFailed"));
     } finally {

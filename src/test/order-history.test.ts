@@ -12,6 +12,7 @@ import {
   progressOf,
   rangeStart,
   receiptKind,
+  refundOf,
   reorderLines,
   type OrderGroup,
   type Visit,
@@ -83,6 +84,14 @@ describe("what an entry adds up to", () => {
     });
   });
 
+  it("keeps a round that was paid for and then refunded", () => {
+    const rounds = [
+      makeOrder({ subtotal: 20, total: 20 }),
+      makeOrder({ id: "o2", status: "cancelled", payment: "refunded", subtotal: 9, total: 9 }),
+    ];
+    expect(groupTotals(group(rounds, visit({ paid: true }))).total).toBe(29);
+  });
+
   it("adds the same line from different rounds together", () => {
     const rounds = [
       makeOrder({ lines: [line("latte", 1, 10)] }),
@@ -140,6 +149,32 @@ describe("receipts", () => {
     expect(receiptKind(group(served, visit({ paid: false })))).toBeNull();
     expect(receiptKind(group(served, visit({ paid: true })))).toBe("paid");
   });
+
+  it("makes it a refunded one only when all of a visit was given back", () => {
+    const back = { payment: "refunded", refundedSen: 2_000 } as const;
+    const all = [
+      makeOrder({ status: "done", ...back }),
+      makeOrder({ status: "cancelled", ...back }),
+    ];
+    const paid = visit({ paid: true });
+    expect(receiptKind(group(all, paid))).toBe("refunded");
+    expect(receiptKind(group([...all, makeOrder({ status: "done" })], paid))).toBe("paid");
+  });
+});
+
+describe("how much was given back", () => {
+  const back = { payment: "refunded", refundedSen: 2_000 } as const;
+  it.each([
+    ["none", [online({})]],
+    ["some", [online({ refundedSen: 1_775 })]],
+    ["all", [online(back)]],
+    ["some", [makeOrder({}), makeOrder(back)]],
+    // Nobody paid for a round that was cancelled before the bill was.
+    ["all", [makeOrder({ status: "cancelled" }), makeOrder({ status: "cancelled", ...back })]],
+    ["none", [makeOrder({}), makeOrder({ status: "cancelled" })]],
+  ] as const)("is %s", (much, orders) => {
+    expect(refundOf(group([...orders]))).toBe(much);
+  });
 });
 
 describe("progress", () => {
@@ -151,6 +186,10 @@ describe("progress", () => {
     expect(progressOf({ mode: "delivery", status: "on_the_way", when: "asap" })).toEqual({
       step: 6,
       total: 8,
+    });
+    expect(progressOf({ mode: "takeaway", status: "confirmed", when: "asap" })).toEqual({
+      step: 1,
+      total: 4,
     });
     expect(progressOf({ mode: "dinein", status: "ready", when: "asap" })).toEqual({
       step: 2,

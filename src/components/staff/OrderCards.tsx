@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { useLineText } from "@/components/OrderParts";
 import { useI18n, type Key } from "@/lib/i18n";
 import { rm } from "@/lib/pickup";
-import type { OpenOrder, PastOrder } from "@/lib/staff";
+import { moneyOf, type MoneyState, type OpenOrder, type PastOrder } from "@/lib/staff";
 import { useDesk } from "@/lib/staff-desk";
 import {
   useBranchLabel,
@@ -140,13 +140,15 @@ function Cards({
   );
 }
 
-const PAYMENTS = {
-  paid: ["paidOnline", "text-good"],
+const PAID_ONLINE = ["paidOnline", "text-good"] as const;
+const MONEY: Record<MoneyState, readonly [Key, string]> = {
+  paid: ["paidState", "text-good"],
+  partly: ["partlyRefunded", "text-info"],
   refunded: ["refundedStamp", "text-info"],
-  pending: ["notPaid", "text-warn"],
+  unpaid: ["unpaid", "text-warn"],
   void: ["notPaid", "text-muted-foreground"],
-  offline: ["payAtCounter", "text-muted-foreground"],
-} as const satisfies Record<NonNullable<OpenOrder["desk"]>["payment"], readonly [Key, string]>;
+  unknown: ["payAtCounter", "text-muted-foreground"],
+};
 
 /** What a card says about its order. The kitchen is told nothing about money or the customer. */
 function useSays({ order, now }: CardProps) {
@@ -157,14 +159,9 @@ function useSays({ order, now }: CardProps) {
   const modeLabel = useModeLabel();
   const moment = useMoment();
   const { desk, mode, round, collectAt } = order;
-  const atTable = mode === "dinein";
-  const [paid, look] =
-    // A table's bill is one customer's own, and is paid at the counter.
-    atTable && desk && desk.billPaid !== null
-      ? desk.billPaid
-        ? (["paidState", "text-good"] as const)
-        : (["unpaid", "text-warn"] as const)
-      : PAYMENTS[desk?.payment ?? "offline"];
+  const state = moneyOf(order);
+  const online = mode === "pickup" || mode === "delivery";
+  const [paid, look] = online && state === "paid" ? PAID_ONLINE : MONEY[state];
   return {
     name: orderName(order),
     kind: modeLabel(mode),

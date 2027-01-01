@@ -1,5 +1,5 @@
 import type { AddressFields, DeliveryPlace, DeliveryPref } from "./delivery";
-import type { Mode, PaymentMethod, When } from "./menu";
+import type { Mode, PaidWith, When } from "./menu";
 import type { Coupon, OrderLine } from "./pricing";
 
 /**
@@ -79,7 +79,7 @@ export type Order = {
   remarks: string | null;
   /** "offline" for orders not paid through the app (dine-in, older orders). */
   payment: PaymentStatus;
-  paymentMethod: PaymentMethod | null;
+  paymentMethod: PaidWith | null;
   /** Whole Ringgit, already part of `total`; 0 for anything that is not a delivery. */
   deliveryFee: number;
   /** Delivery only (null for older delivery orders placed before addresses existed). */
@@ -90,6 +90,8 @@ export type Order = {
   completedAt: number | null;
   cancelledAt: number | null;
   refundedAt: number | null;
+  /** How much of it was given back so far, in sen: part of an order can be. */
+  refundedSen: number;
   /** Why it was cancelled: the customer's own choice, or "payment_expired" when the time to pay ran out. */
   cancelReason: CancelReason | "payment_expired" | null;
   /** Until when an unpaid pick-up or delivery order can still be paid; null for everything else. */
@@ -166,7 +168,7 @@ export type GuestBill = Bill & { tableNo: string; rounds: Order[] };
 
 /** Whether that bill is in the member's account now, or why it can't be. Refused means unchanged. */
 export type LinkBillResult =
-  { ok: true } | { ok: false; error: "paid" | "expired" | "not_found" | "failed" };
+  { ok: true } | { ok: false; error: "paid" | "paying" | "expired" | "not_found" | "failed" };
 
 /** A guest asked too often from this phone, table or network; they may try again after this long. */
 export type TooManyRequests = { ok: false; error: "too_many_requests"; minutes: number };
@@ -182,6 +184,7 @@ export type PlaceOrderResult =
         | "coupon_not_usable"
         | "session_coupon_used"
         | "table_not_available"
+        | "bill_being_paid"
         | "branch_not_available"
         | "branch_closed"
         | "slot_not_available"
@@ -227,7 +230,16 @@ export type SaveAddressResult =
   | { ok: true; place: DeliveryPlace }
   | { ok: false; error: "contact_required" | "address_required" | "too_many_addresses" | "failed" };
 
-export type CancelResult = { ok: true; order: Order } | { ok: false; error: "too_late" | "failed" };
+/**
+ * Whether an order is on the bill of its visit. One that was cancelled is not, unless it had been paid for:
+ * then its money was given back.
+ */
+export const isBilled = ({ status, payment }: Pick<Order, "status" | "payment">): boolean =>
+  status !== "cancelled" || payment === "refunded";
+
+/** "refunding": staff are giving the money back already. */
+export type CancelResult =
+  { ok: true; order: Order } | { ok: false; error: "too_late" | "refunding" | "failed" };
 
 export type TableCheck =
   | { ok: true; table: string; tableNo: string; branchId: string | null; minutes: number }

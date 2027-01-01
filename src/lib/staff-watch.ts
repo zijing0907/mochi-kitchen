@@ -142,7 +142,7 @@ export type OrderState = (typeof ORDER_STATES)[number];
 export const stateOf = ({ order: { isNew, status }, pace: { stage } }: Watched): OrderState =>
   stage === "later" ? "scheduled" : isNew ? "new" : status === "ready" ? "ready" : "preparing";
 
-export const SHOWN_MODES = ["dinein", "pickup", "delivery"] as const;
+export const SHOWN_MODES = ["dinein", "takeaway", "pickup", "delivery"] as const;
 export type ShownMode = (typeof SHOWN_MODES)[number];
 /** Which orders a page shows; it stands in the address. Without a state, all there is something to do for now. */
 export type Shown = { show?: ShownMode | undefined; state?: OrderState | undefined };
@@ -160,12 +160,14 @@ export type Summary = {
   /** `later` are the booked ones that nobody has to start on yet; they are not in the count. */
   new: { count: number; oldest: number | null; late: boolean; later: number };
   preparing: { count: number; overdue: number };
-  ready: { count: number; pickup: number; dinein: number };
+  /** `collect` are those that somebody comes to the counter for. */
+  ready: { count: number; collect: number; dinein: number };
 };
 export function summarise(watched: readonly Watched[]): Summary {
   const of = (state: OrderState) => watched.filter((one) => stateOf(one) === state);
   const [fresh, preparing, ready] = [of("new"), of("preparing"), of("ready")];
-  const collected = (mode: ShownMode) => ready.filter(({ order }) => order.mode === mode).length;
+  const readyFor = (...modes: ShownMode[]) =>
+    ready.filter(({ order }) => modes.some((mode) => mode === order.mode)).length;
   return {
     new: {
       count: fresh.length,
@@ -177,7 +179,11 @@ export function summarise(watched: readonly Watched[]): Summary {
       count: preparing.length,
       overdue: preparing.filter(({ pace }) => pace.stage === "overdue").length,
     },
-    ready: { count: ready.length, pickup: collected("pickup"), dinein: collected("dinein") },
+    ready: {
+      count: ready.length,
+      collect: readyFor("pickup", "takeaway"),
+      dinein: readyFor("dinein"),
+    },
   };
 }
 

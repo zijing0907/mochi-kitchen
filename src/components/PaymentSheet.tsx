@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { BottomSheet } from "@/components/BottomSheet";
+import { CANCEL_REFUSED } from "@/components/OrderParts";
 import { useI18n } from "@/lib/i18n";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/menu";
 import type { Order } from "@/lib/order-types";
@@ -86,7 +87,7 @@ function Payment({
       if (result.ok) {
         toast(t("orderCancelled"));
         onCancelled();
-      } else toast.error(t(result.error === "too_late" ? "cancelTooLate" : "orderFailed"));
+      } else toast.error(t(CANCEL_REFUSED[result.error]));
     } catch {
       toast.error(t("orderFailed"));
     } finally {

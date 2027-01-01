@@ -1,4 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Banknote,
@@ -11,6 +12,7 @@ import {
   Phone,
   ReceiptText,
   StickyNote,
+  Undo2,
   UserRound,
   X,
   type LucideIcon,
@@ -29,8 +31,17 @@ import { formatAddress } from "@/lib/delivery";
 import { useI18n } from "@/lib/i18n";
 import { useLoad, type Load } from "@/lib/load";
 import { useStatusLabel } from "@/lib/order-label";
-import { rm } from "@/lib/pickup";
-import { isOpen, type CustomerBill, type OpenOrder, type OrderDetails } from "@/lib/staff";
+import { isBilled } from "@/lib/order-types";
+import { rm, rmSen } from "@/lib/pickup";
+import {
+  canRefund,
+  hasReceipt,
+  isOpen,
+  moneyOf,
+  type CustomerBill,
+  type OpenOrder,
+  type OrderDetails,
+} from "@/lib/staff";
 import { useCustomerBill, useDesk, useOrderDetails } from "@/lib/staff-desk";
 import {
   useBranchLabel,
@@ -44,11 +55,12 @@ import type { Watched } from "@/lib/staff-watch";
 import { useWatch } from "@/lib/use-watch";
 import { cn } from "@/lib/utils";
 
+import { useTakePayment } from "./counter/use-take-payment";
 import { OrderLines, PaceIcon, PaidPill, StaffModeIcon, StatePill, TONES } from "./order-parts";
 import { useOpenDetails } from "./OrderLink";
 import { StepButton, useSteps } from "./OrderSteps";
 import { SquareButton } from "./SquareButton";
-import { menu, menuItem } from "./styles";
+import { mainButton, menu, menuItem, outlineButton } from "./styles";
 
 /** How long a finished order stays open, so it can be seen that it worked. */
 const FINISHED_MS = 1_200;
@@ -145,7 +157,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
         </Dialog.Close>
       </header>
       {billOpen ? (
-        <Bill orderId={id} />
+        <Bill orderId={id} branchId={order.branchId} />
       ) : current && now !== null ? (
         <OrderBody
           watched={current}
@@ -163,9 +175,26 @@ function Details({ id, close }: { id: string; close: () => void }) {
   );
 }
 
+/** What there is to do about an order's payment, for whoever takes payments. */
+function usePaid(order: OpenOrder) {
+  const { can } = useDesk();
+  const state = moneyOf(order);
+  const may = can("payments");
+  return {
+    unpaid: may && state === "unpaid",
+    receipt: may && hasReceipt(state),
+    refund: may && canRefund(state),
+  };
+}
+const PAPERS = {
+  receipt: { to: "/staff/orders/$orderId/receipt", label: "receiptTitle", icon: ReceiptText },
+  refund: { to: "/staff/orders/$orderId/refund", label: "refundTitle", icon: Undo2 },
+} as const;
+
 /** What else can be done with this order. */
 function MoreMenu({ order }: { order: OpenOrder }) {
   const { t, tn } = useI18n();
+  const paid = usePaid(order);
   const phone = order.desk?.customerPhone;
   const copy = async () => {
     try {
@@ -193,6 +222,21 @@ function MoreMenu({ order }: { order: OpenOrder }) {
             </a>
           </DropdownMenuItem>
         )}
+        {/* Once there is nothing left to do for it, they stand below the order. */}
+        {isOpen(order) &&
+          (["receipt", "refund"] as const)
+            .filter((one) => paid[one])
+            .map((one) => {
+              const { to, label, icon: Icon } = PAPERS[one];
+              return (
+                <DropdownMenuItem key={one} asChild className={menuItem}>
+                  <Link to={to} params={{ orderId: order.id }}>
+                    <Icon aria-hidden="true" />
+                    {t(label)}
+                  </Link>
+                </DropdownMenuItem>
+              );
+            })}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -229,9 +273,10 @@ function OrderBody({
   const money = details?.money;
   const { doing } = useSteps();
   // The last step says that it worked, also when the order is over with it.
-  const action = (open || doing.has(order.id)) && (
-    <StepButton watched={watched} place="details" className="flex-[1.4]" />
-  );
+  const working = open || doing.has(order.id);
+  const paid = usePaid(order);
+  const takePayment = useTakePayment();
+  const { billId } = order;
   return (
     <>
       <div className={scroller}>
@@ -292,20 +337,45 @@ function OrderBody({
       </div>
       <Actions>
         {onBill && (
-          <button
-            type="button"
-            onClick={onBill}
-            className="inline-flex h-14 flex-1 items-center justify-center rounded-xl border border-primary bg-card px-4 text-[1.1rem] font-bold whitespace-nowrap text-secondary-foreground outline-hidden hover:bg-secondary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-secondary"
-          >
+          <button type="button" onClick={onBill} className={sideAction}>
             {t("viewBill")}
           </button>
         )}
-        {action}
+        {working ? (
+          <StepButton watched={watched} place="details" className="flex-[1.4]" />
+        ) : paid.unpaid && billId ? (
+          <button
+            type="button"
+            onClick={() => takePayment({ bills: [billId] }, order.branchId)}
+            className={mainAction}
+          >
+            <Banknote aria-hidden="true" className="size-6" />
+            {t("takePayment")}
+          </button>
+        ) : (
+          (["refund", "receipt"] as const)
+            .filter((one) => paid[one])
+            .map((one) => (
+              <Link
+                key={one}
+                to={PAPERS[one].to}
+                params={{ orderId: order.id }}
+                className={sideAction}
+              >
+                {t(PAPERS[one].label)}
+              </Link>
+            ))
+        )}
       </Actions>
     </>
   );
 }
 
+const mainAction = cn(mainButton, "h-14 flex-[1.4] px-5 text-[1.15rem]");
+const sideAction = cn(
+  outlineButton,
+  "h-14 flex-1 px-3 text-[1.1rem] text-secondary-foreground active:bg-secondary",
+);
 /** Always in reach below what scrolls, and gone when there is nothing to do. */
 const Actions = ({ children }: { children: ReactNode }) => (
   <footer className="flex shrink-0 gap-3 border-t border-line px-4 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] empty:hidden sm:px-6">
@@ -435,14 +505,25 @@ function Total({ label, amount }: { label: string; amount: number }) {
   );
 }
 
+/** What a payment is called, and what a pretend one is. */
+const MONEY_WORDS = {
+  unpaid: ["unpaid", "unpaid"],
+  paid: ["paidState", "paidDemo"],
+  partly: ["partlyRefunded", "partlyRefunded"],
+  refunded: ["refundedStamp", "refundedDemo"],
+} as const;
+
 function Money({ order, money }: { order: OpenOrder; money: NonNullable<OrderDetails["money"]> }) {
   const { t } = useI18n();
   const { subtotal, discount, deliveryFee, total, method } = money;
-  const billPaid = order.desk?.billPaid ?? null;
   const delivery = order.mode === "delivery";
   const atTable = order.mode === "dinein";
-  const payment = order.desk?.payment;
-  const Icon = atTable ? Banknote : CreditCard;
+  const state = moneyOf(order);
+  const refunded = order.desk?.refundedSen ?? 0;
+  // Cash is really handed over. Every other payment here is a pretend one.
+  const demo = method !== null && method !== "cash";
+  const cash = method === null ? atTable : method === "cash";
+  const Icon = cash ? Banknote : CreditCard;
   return (
     <div className="border-t border-line pt-4">
       <dl className="space-y-1">
@@ -454,41 +535,60 @@ function Money({ order, money }: { order: OpenOrder; money: NonNullable<OrderDet
           </Amount>
         )}
         <Total label={t(atTable ? "roundTotal" : "total")} amount={total} />
+        {state === "partly" && <Amount label={t("refundedStamp")}>−{rmSen(refunded)}</Amount>}
       </dl>
       <div className="mt-2.5 flex min-h-8 items-center gap-3">
         <Icon aria-hidden="true" className="size-6 shrink-0" />
         <p className="min-w-0 flex-1">
-          {atTable ? t("payAtCounter") : method ? t(method) : t("payment")}
+          {method ? t(method) : t(atTable ? "payAtCounter" : "payment")}
         </p>
-        {atTable
-          ? billPaid !== null && (
-              <PaidPill paid={billPaid}>{t(billPaid ? "paidState" : "unpaid")}</PaidPill>
-            )
-          : (payment === "paid" || payment === "refunded") && (
-              <PaidPill paid={payment === "paid"}>
-                {t(payment === "paid" ? "paidDemo" : "refundedDemo")}
-              </PaidPill>
-            )}
+        {state !== "void" && state !== "unknown" && (
+          <PaidPill paid={state === "paid"}>{t(MONEY_WORDS[state][demo ? 1 : 0])}</PaidPill>
+        )}
       </div>
     </div>
   );
 }
 
 /** Everything one customer ordered in their visit, and what that comes to right now. */
-function Bill({ orderId }: { orderId: string }) {
-  const { t } = useI18n();
+function Bill({ orderId, branchId }: { orderId: string; branchId: string | null }) {
+  const { t, tn } = useI18n();
+  const takePayment = useTakePayment();
   const query = useCustomerBill(orderId);
   const load = useLoad(query);
   if (query.data === null)
     return <p className="px-8 pt-16 text-center text-muted-foreground">{t("orderElsewhere")}</p>;
   if (!query.data) return <LoadNote load={load} failed={t("billLoadFailed")} />;
-  return <BillBody bill={query.data} load={load} />;
+  const { id, paid, total } = query.data;
+  return (
+    <>
+      <BillBody bill={query.data} load={load} />
+      <Actions>
+        {paid ? (
+          <Link to={PAPERS.receipt.to} params={{ orderId }} className={sideAction}>
+            {t(PAPERS.receipt.label)}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => takePayment({ bills: [id] }, branchId)}
+            className={mainAction}
+          >
+            <Banknote aria-hidden="true" className="size-6" />
+            {tn("chargeOrder", rm(total))}
+          </button>
+        )}
+      </Actions>
+    </>
+  );
 }
 
 function BillBody({ bill, load }: { bill: CustomerBill; load: Load }) {
   const { t, tn } = useI18n();
   const clock = useClock();
-  const { rounds, subtotal, discount, total, paid } = bill;
+  const { rounds, subtotal, discount, total, paid, refundedSen } = bill;
+  const left = total * 100 - refundedSen;
+  const state = !paid ? "unpaid" : refundedSen === 0 ? "paid" : left > 0 ? "partly" : "refunded";
   return (
     <div className={scroller} data-testid="customer-bill">
       <div className="flex min-h-full flex-col pt-5 pb-6">
@@ -503,13 +603,13 @@ function BillBody({ bill, load }: { bill: CustomerBill; load: Load }) {
               {t(bill.guest ? "guestLabel" : "memberLabel")} · {tn("roundsCount", rounds.length)}
             </p>
           </div>
-          <PaidPill paid={paid}>{t(paid ? "paidState" : "unpaid")}</PaidPill>
+          <PaidPill paid={state === "paid"}>{t(MONEY_WORDS[state][0])}</PaidPill>
         </div>
         <p className="mt-4 rounded-xl bg-muted px-4 py-3 text-[0.95rem] leading-snug">
           {t("customerBillNote")}
         </p>
         {rounds.map((round, at) => {
-          const cancelled = round.status === "cancelled";
+          const cancelled = !isBilled(round);
           const prices = new Map(round.lines.map((line) => [line.key, line.unitPrice]));
           return (
             <section key={round.id} data-testid="bill-round" className="mt-6">
@@ -547,6 +647,7 @@ function BillBody({ bill, load }: { bill: CustomerBill; load: Load }) {
             </>
           )}
           <Total label={t("billTotal")} amount={total} />
+          {refundedSen > 0 && <Amount label={t("refundedStamp")}>−{rmSen(refundedSen)}</Amount>}
         </dl>
       </div>
     </div>

@@ -42,10 +42,10 @@ beforeEach(() => {
 
 describe("the staff menu", () => {
   it.each([
-    ["a cashier", staffAt([klcc, "cashier"]), ["Overview", "Orders"]],
+    ["a cashier", staffAt([klcc, "cashier"]), ["Overview", "Orders", "Cashier"]],
     ["the kitchen", staffAt([klcc, "kitchen"]), ["Overview", "Orders"]],
-    ["a manager", staffAt([klcc, "manager"]), ["Overview", "Orders", "Team", "Devices"]],
-    ["an admin", ADMIN, ["Overview", "Orders", "Team", "Devices"]],
+    ["a manager", staffAt([klcc, "manager"]), ["Overview", "Orders", "Cashier", "Team", "Devices"]],
+    ["an admin", ADMIN, ["Overview", "Orders", "Cashier", "Team", "Devices"]],
   ])("shows %s the pages that are theirs, and none that is not there yet", async (_, me, parts) => {
     worksAs(me);
     await open("/staff");
@@ -133,6 +133,7 @@ describe("the bar on top", () => {
     expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "概览",
       "订单",
+      "收银",
       "团队",
       "设备",
     ]);

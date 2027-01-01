@@ -28,6 +28,12 @@
 @custom-variant panels (@media (min-width: 48rem) and (min-height: 30rem));
 /* A tablet standing up: too narrow for two such parts side by side, but high enough for one above the other. */
 @custom-variant upright (@media (min-width: 48rem) and (max-width: 63.99rem) and (min-height: 55rem));
+/*
+ * The counter: `till` where the menu and the open order fit side by side and each scrolls by itself, `stacked`
+ * where one part has the page to itself.
+ */
+@custom-variant till (@container till (min-width: 52rem) and (min-height: 28rem));
+@custom-variant stacked (@container till not ((min-width: 52rem) and (min-height: 28rem)));
 /* A small tablet lying down, or a small phone: cards leave out some air. */
 @custom-variant short (@media (max-height: 50rem));
 
@@ -303,4 +309,16 @@
   [data-sonner-toaster] {
     display: none;
   }
+  /* A receipt of the counter: only the paper, as wide as a till roll. */
+  body:has(> [data-print-sheet]) > :not([data-print-sheet]) {
+    display: none !important;
+  }
+  [data-print-sheet] {
+    display: block !important;
+    max-width: 80mm;
+    margin: 0 auto;
+  }
+}
+[data-print-sheet] {
+  display: none;
 }

@@ -1,5 +1,5 @@
 import type { AddressFields, DeliveryPref } from "./delivery";
-import type { PaymentMethod } from "./menu";
+import type { PaidWith } from "./menu";
 import { STATUSES, type Order } from "./order-types";
 import type { OrderLine } from "./pricing";
 import type { ShownMode } from "./staff-watch";
@@ -106,7 +106,7 @@ export type StaffOrder = Pick<
   lines: Omit<OrderLine, "unitPrice">[];
   /** Money and who the customer is: null for the kitchen, which needs neither. */
   desk:
-    | (Pick<Order, "total" | "payment" | "customerName" | "customerPhone"> & {
+    | (Pick<Order, "total" | "payment" | "refundedSen" | "customerName" | "customerPhone"> & {
         /** For a round at a table: whether that customer's bill is paid. Nothing is paid for online there. */
         billPaid: boolean | null;
         /** Placed without an account. */
@@ -124,10 +124,30 @@ export const OPEN_STATUSES = ["scheduled", "confirmed", "preparing", "ready"] as
 export const isOpen = ({ status }: { status: string }): boolean =>
   (OPEN_STATUSES as readonly string[]).includes(status);
 
+export type MoneyState = "unpaid" | "paid" | "partly" | "refunded" | "void" | "unknown";
+/**
+ * How an order's money stands, online as at the counter. A round that was cancelled is not on its table's
+ * bill, so nobody has to pay for it ("void"). Of orders from before payments nothing is known.
+ */
+export function moneyOf({ status, desk }: Pick<StaffOrder, "status" | "desk">): MoneyState {
+  if (!desk) return "unknown";
+  const { payment, billPaid, refundedSen } = desk;
+  if (payment === "refunded") return "refunded";
+  if (payment === "paid" || (billPaid === true && status !== "cancelled"))
+    return refundedSen > 0 ? "partly" : "paid";
+  if (payment === "void" || status === "cancelled") return "void";
+  return payment === "offline" && billPaid === null ? "unknown" : "unpaid";
+}
+/** What was paid for has a receipt, and what was not given back can be. */
+export const hasReceipt = (state: MoneyState): boolean =>
+  state === "paid" || state === "partly" || state === "refunded";
+export const canRefund = (state: MoneyState): boolean => state === "paid" || state === "partly";
+
 /** An order that its branch still has something to do for. */
 export type OpenOrder = StaffOrder & {
-  /** Which table it is for, and the how-manieth round of that customer's own visit. */
+  /** Which table it is for, on which customer's bill, and the how-manieth round of their own visit. */
   tableId: string | null;
+  billId: string | null;
   round: number | null;
 };
 /** All of them, and what time it was at the server: the tablet's own clock can be wrong. */
@@ -166,7 +186,7 @@ export type OrderDetails = OpenOrder & {
     | (Pick<Order, "subtotal" | "discount" | "deliveryFee" | "total"> & {
         /** What one of each cost when it was ordered, by the line's key. */
         prices: Record<string, number>;
-        method: PaymentMethod | null;
+        method: PaidWith | null;
       })
     | null;
 };
@@ -178,12 +198,17 @@ export type CustomerBill = {
   paid: boolean;
   guest: boolean;
   /** First round first. A cancelled one is there too, but not in what they pay. */
-  rounds: (Pick<Order, "id" | "orderNo" | "placedAt" | "mode" | "status" | "lines" | "total"> & {
+  rounds: (Pick<
+    Order,
+    "id" | "orderNo" | "placedAt" | "mode" | "status" | "payment" | "lines" | "total"
+  > & {
     isNew: boolean;
   })[];
   subtotal: number;
   discount: number;
   total: number;
+  /** How much of it was given back, in sen. */
+  refundedSen: number;
 };
 
 export type StaffTable = {

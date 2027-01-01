@@ -32,6 +32,7 @@ export const makeOrder = (over: Partial<Order> = {}): Order => ({
   completedAt: null,
   cancelledAt: null,
   refundedAt: null,
+  refundedSen: 0,
   cancelReason: null,
   payBy: null,
   pointsMultiplier: 1,

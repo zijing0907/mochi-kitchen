@@ -23,6 +23,7 @@ export const PLACES = {
   menu: { lat: 4.6, lng: 101.1 },
   bell: { lat: 2.2, lng: 102.2 },
   overview: { lat: 3.9, lng: 103.3 },
+  counter: { lat: 7.2, lng: 104.8 },
 };
 type Place = (typeof PLACES)["phone"];
 /** Noon tomorrow in Malaysia, so the tests pass whatever the time is now. */

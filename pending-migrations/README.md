@@ -66,3 +66,24 @@ with their own PINs.
    that; whoever has only ever used Google gets one with "Forgot password?" on the sign-in page.
 3. **The server's secret key.** PINs are scrambled with it. If it is ever replaced, everybody sets up their PIN again;
    the tablets stay approved.
+
+## 0023_cashier_payments_refunds.sql
+
+The counter: takeaway orders, taking payments, orders on hold, receipts, and refunds that a manager approves.
+
+- New tables: `counter_payments`, `counter_payment_bills`, `held_orders`, `order_refunds` and `receipt_copies`.
+  Only the app's server can read them, and only the functions here can change them.
+- `orders` can be `takeaway` and be paid in `cash`, and has `taken_by` (who took it) and `refunded_sen`.
+- `dining_sessions.paying_id` locks a bill while it is being paid. `coupons.held_for` keeps a coupon for it.
+- `place_order`, `confirm_dining_payment` and `link_guest_bill` wait for such a payment. `enter_pin` works as before.
+- Money that was given back in part no longer counts towards a member's level. Until now there was none.
+- Card, DuitNow QR, the printer and the receipt emails are pretend ones. Nothing is charged and nothing is sent.
+- No order, bill, customer, point or coupon is changed.
+
+**Apply it right after 0022, and publish the app after all three.** The new app needs it on every page that shows
+orders. An app from before this change keeps working.
+
+### Afterwards
+
+Refunds need a branch manager or an admin with a PIN (see 0022). Nobody can approve a refund they asked for
+themselves, so a branch where only one person works asks an admin.

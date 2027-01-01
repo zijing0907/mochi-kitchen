@@ -24,7 +24,16 @@ import {
   watchTable,
 } from "@/lib/staff-watch";
 
-import { ago, asOpen, makeDelivery, makeOrder, makeRound, makeTable, sits } from "./staff-data";
+import {
+  ago,
+  asOpen,
+  makeDelivery,
+  makeOrder,
+  makeRound,
+  makeTable,
+  makeTakeaway,
+  sits,
+} from "./staff-data";
 
 /** What the branch usually takes for an order. */
 const PREP = 20;
@@ -195,10 +204,22 @@ describe("the four numbers", () => {
     expect([fresh.count, preparing.count, ready.count]).toEqual([3, 3, 3]);
     // What the bell counts is what the card counts.
     expect(fresh.count).toBe(orders.filter(({ isNew }) => isNew).length);
-    expect(ready).toEqual({ count: 3, pickup: 1, dinein: 1 });
+    expect(ready).toEqual({ count: 3, collect: 1, dinein: 1 });
     expect(watched.filter((one) => stateOf(one) === "new").every(({ order }) => order.isNew)).toBe(
       true,
     );
+  });
+
+  it("say how many somebody comes to the counter for", () => {
+    const ready = { status: "ready", readyAt: ago(1) } as const;
+    const orders = [
+      makeTakeaway(ready),
+      makeTakeaway(),
+      makeOrder(ready),
+      makeRound(table, ready),
+      makeDelivery(ready),
+    ];
+    expect(summarise(watchAll(orders)).ready).toEqual({ count: 4, collect: 2, dinein: 1 });
   });
 
   it("say how long the oldest new order waits, and keep those for later apart", () => {
@@ -245,7 +266,7 @@ describe("the four numbers", () => {
     expect(summarise([])).toEqual({
       new: { count: 0, oldest: null, late: false, later: 0 },
       preparing: { count: 0, overdue: 0 },
-      ready: { count: 0, pickup: 0, dinein: 0 },
+      ready: { count: 0, collect: 0, dinein: 0 },
     });
   });
 });

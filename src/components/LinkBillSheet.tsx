@@ -11,6 +11,13 @@ import { rm } from "@/lib/pickup";
 import { useStore } from "@/lib/store";
 import { refreshUnread } from "@/lib/use-notifications";
 
+/** Why a bill stays where it is, when trying again would not help. */
+const REFUSED = {
+  paid: "linkBillClosed",
+  paying: "linkBillPaying",
+  expired: "linkBillExpired",
+  not_found: "linkBillClosed",
+} as const;
 /** Pages for signing in, which have to be finished first. */
 const SIGNING_IN = ["/auth", "/reset-password"];
 
@@ -40,7 +47,7 @@ export function LinkBillSheet() {
         void refreshUnread(queryClient);
       } else if (result.error !== "failed") {
         // Trying again would not help, so the question goes away.
-        toast(t(result.error === "expired" ? "linkBillExpired" : "linkBillClosed"));
+        toast(t(REFUSED[result.error]));
         billLater(billId);
       }
     },

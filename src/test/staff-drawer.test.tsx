@@ -1,9 +1,10 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { OrderDetails, StaffTable } from "@/lib/staff";
+import type { CustomerBill, OrderDetails, StaffTable } from "@/lib/staff";
 
 import {
+  ADMIN,
   fake,
   holdTheClock,
   home,
@@ -18,6 +19,7 @@ import {
   ttdi,
   worksAs,
 } from "./app";
+import { makeBilled, makeCounterBill, makeOpenTable } from "./counter-data";
 import {
   ago,
   makeBill,
@@ -25,6 +27,7 @@ import {
   makeOrder,
   makeRound,
   makeTable,
+  makeTakeaway,
   startOver,
 } from "./staff-data";
 
@@ -35,6 +38,16 @@ const button = (name: string) => inside().queryByRole("button", { name });
 const press = async (name: string) => {
   fireEvent.click(inside().getByRole("button", { name }));
   await settle();
+};
+/** What can be done from the bottom of an order. */
+const below = () =>
+  [...inside().getByRole("contentinfo").querySelectorAll("a, button")].map(
+    (one) => one.textContent,
+  );
+/** The counter has this customer's bill too. */
+const atCounter = (id: string, tableNo = "A01") => {
+  const bill = makeCounterBill(1, [makeBilled({ cookies: 1 })], { id });
+  fake.openTables = [makeOpenTable(tableNo, [bill])];
 };
 const row = (name: string) =>
   screen.getAllByTestId("live-order").find((one) => one.textContent.includes(name))!;
@@ -298,7 +311,100 @@ describe("a pickup", () => {
     await settle();
     expect(inside().getByTestId("order-pace")).toHaveTextContent("Completed 11:59 AM");
     expect(button("Confirm collection")).toBeNull();
-    expect(inside().getByRole("contentinfo")).toBeEmptyDOMElement();
+    // What is left is about its money.
+    expect(below()).toEqual(["Refund", "Receipt"]);
+  });
+});
+
+describe("the money of an order", () => {
+  const card = { ...money, subtotal: 28, total: 28, method: "card" } as const;
+  const cash = { ...money, subtotal: 28, total: 28, method: "cash" } as const;
+  const paidFor = () => drawer()!.textContent;
+  const openOne = async (order: OrderDetails) => {
+    setOrders(order);
+    return open(`/staff/orders?order=${order.id}`);
+  };
+
+  it("says how it was paid at the counter, and what was only a demo", async () => {
+    await openOne(makeTakeaway({ money: cash }));
+    expect(inside().getByRole("heading", { name: /^Takeaway #\d{4}$/ })).toBeVisible();
+    expect(paidFor()).toMatch(/TotalRM 28\.00CashPaidStart preparing$/);
+    await press("Close");
+    await openOne(makeTakeaway({ money: card }));
+    expect(paidFor()).toMatch(/TotalRM 28\.00Credit \/ Debit CardPaid · Demo/);
+  });
+
+  it("says it for a round at a table too, once its bill is paid", async () => {
+    const round = makeRound(a01, { status: "done", completedAt: ago(5), money: cash });
+    round.desk!.billPaid = true;
+    await openOne(round);
+    expect(paidFor()).toMatch(/Round totalRM 28\.00CashPaid/);
+    expect(below()).toEqual(["View bill", "Refund", "Receipt"]);
+  });
+
+  it("says how much was given back, and offers to give back the rest", async () => {
+    const order = makeTakeaway({ status: "done", completedAt: ago(5), money: cash });
+    order.desk!.refundedSen = 1_775;
+    const page = await openOne(order);
+    expect(paidFor()).toMatch(/TotalRM 28\.00Refunded−RM 17\.75CashPartly refunded/);
+    expect(below()).toEqual(["Refund", "Receipt"]);
+    fireEvent.click(inside().getByRole("link", { name: "Refund" }));
+    await settle();
+    expect(page.url()).toBe(`/staff/orders/${order.id}/refund`);
+  });
+
+  it("has a receipt but nothing left to give back after a full refund", async () => {
+    const order = makeTakeaway({ status: "cancelled", cancelledAt: ago(5), money: card });
+    Object.assign(order.desk!, { payment: "refunded", refundedSen: 2_800 });
+    const page = await openOne(order);
+    expect(paidFor()).toMatch(/TotalRM 28\.00Credit \/ Debit CardRefunded · Demo/);
+    expect(below()).toEqual(["Receipt"]);
+    fireEvent.click(inside().getByRole("link", { name: "Receipt" }));
+    await settle();
+    expect(page.url()).toBe(`/staff/orders/${order.id}/receipt`);
+  });
+
+  it("keeps the receipt and the refund in the menu while there is still something to do", async () => {
+    await openOne(makeTakeaway({ money: cash }));
+    expect(below()).toEqual(["Start preparing"]);
+    expect((await more()).map((item) => item.textContent)).toEqual([
+      "Copy order number",
+      "Call +60123456789",
+      "Receipt",
+      "Refund",
+    ]);
+  });
+
+  it("offers nothing for a round that was cancelled before anybody paid for it", async () => {
+    const round = makeRound(a01, { status: "cancelled", cancelledAt: ago(5), money });
+    round.desk!.billPaid = true;
+    await openOne(round);
+    expect(below()).toEqual(["View bill"]);
+    expect((await more()).map((item) => item.textContent)).toEqual(["Copy order number"]);
+  });
+
+  it("can be taken for a bill that is not paid yet", async () => {
+    const round = makeRound(a01, { status: "done", completedAt: ago(5), money });
+    atCounter(round.billId!);
+    const page = await openOne(round);
+    expect(below()).toEqual(["View bill", "Take payment"]);
+    await press("Take payment");
+    expect(decodeURIComponent(page.url())).toBe(`/staff/cashier/pay?bills=["${round.billId}"]`);
+  });
+
+  it("is taken at the branch of the order, for somebody who looks at the whole café", async () => {
+    worksAs(ADMIN);
+    const round = makeRound(makeTable("B01", { branchId: ttdi.id }), {
+      status: "done",
+      completedAt: ago(5),
+      money,
+    });
+    atCounter(round.billId!, "B01");
+    const page = await openOne(round);
+    expect(screen.getByTestId("staff-branch")).toHaveTextContent("All branches");
+    await press("Take payment");
+    expect(decodeURIComponent(page.url())).toBe(`/staff/cashier/pay?bills=["${round.billId}"]`);
+    expect(screen.getByTestId("staff-branch")).toHaveTextContent("TTDI");
   });
 });
 
@@ -375,6 +481,7 @@ describe("a customer's bill", () => {
     expect(text).toMatch(/Others at the table have their own bills\./);
     // The cancelled round is not in it, and the first one's coupon is.
     expect(text).toMatch(/SubtotalRM 68\.00.*−RM 5\.00Bill totalRM 63\.00$/);
+    expect(below()).toEqual(["Charge RM 63.00"]);
     await press("Back to the order");
     expect(screen.getByRole("dialog", { name: "Order details" })).toBeVisible();
     expect(button("Start preparing")).toBeVisible();
@@ -397,6 +504,39 @@ describe("a customer's bill", () => {
     await ringBell();
     expect(inside().getByText("Paid")).toBeVisible();
     expect(inside().queryByText("Unpaid")).toBeNull();
+    expect(below()).toEqual(["Receipt"]);
+  });
+
+  it("goes to the counter to be paid", async () => {
+    const rounds = visit();
+    setOrders(...rounds);
+    bill(rounds);
+    const { id } = fake.customerBills.get(rounds[0]!.id) as CustomerBill;
+    atCounter(id);
+    const page = await open(STAFF);
+    await openFrom("A01");
+    await press("View bill");
+    await press("Charge RM 63.00");
+    expect(decodeURIComponent(page.url())).toBe(`/staff/cashier/pay?bills=["${id}"]`);
+    // The order was open over the page before, which is where the way back leads.
+    await page.back();
+    expect(page.url()).toBe(`${STAFF}?order=${rounds[2]!.id}`);
+  });
+
+  it("says what was given back of it, with the round that this was for", async () => {
+    const rounds = visit();
+    const [first, , last] = rounds;
+    first!.desk!.refundedSen = 500;
+    // It was refunded before it was served, which is the end of it.
+    last!.status = "cancelled";
+    Object.assign(last!.desk!, { payment: "refunded", refundedSen: 4_000 });
+    setOrders(...rounds);
+    bill(rounds, { paid: true });
+    await open(`/staff/orders?order=${first!.id}`);
+    await press("View bill");
+    const text = inside().getByTestId("customer-bill").textContent;
+    expect(text).toMatch(/Guest · 3 roundsPartly refunded/);
+    expect(text).toMatch(/Bill totalRM 63\.00Refunded−RM 45\.00$/);
   });
 
   it("says when it could not be loaded, and can be tried again", async () => {

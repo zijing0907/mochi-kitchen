@@ -1,7 +1,10 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 import { billTotals } from "./dining";
+import { PAID_WITH } from "./menu";
+import { isBilled } from "./order-types";
 import { toOrder } from "./orders.server";
+import { paymentOf } from "./payment-of.server";
 import {
   isOpen,
   OPEN_STATUSES,
@@ -63,6 +66,7 @@ function toOpenOrder(row: Row, atDesk: boolean): OpenOrder {
     ...toStaffOrder(row, atDesk, visit && visit.payment_status === "paid"),
     branchId: branchOf(row),
     tableId: visit?.table_id ?? null,
+    billId: row.dining_session_id,
     round: visit ? visit.orders.sort(byTime).findIndex(({ id }) => id === row.id) + 1 : null,
   };
 }
@@ -213,6 +217,9 @@ export async function readOrder(
   const row = role && (await readRow(branchId, orderId));
   if (!row || (!role.desk && !isOpen(row))) return null;
   const order = toOrder(row);
+  // A table's rounds do not say how their bill was paid.
+  const paidAtTable = role.desk && row.dining_sessions?.payment_status === "paid";
+  const payment = paidAtTable ? await paymentOf(row) : null;
   return {
     ...toOpenOrder(row, role.desk),
     completedAt: order.completedAt,
@@ -225,7 +232,8 @@ export async function readOrder(
           discount: order.discount,
           deliveryFee: order.deliveryFee,
           total: order.total,
-          method: order.paymentMethod,
+          method:
+            order.paymentMethod ?? PAID_WITH.find((known) => known === payment?.method) ?? null,
         }
       : null,
   };
@@ -244,9 +252,8 @@ export async function readBillOf(
   const rounds = visit.orders
     .sort(byTime)
     .map((round) => ({ ...toOrder(round), isNew: isNew(round) }));
-  const { subtotal, discount, total } = billTotals(
-    rounds.filter(({ status }) => status !== "cancelled"),
-  );
+  const billed = rounds.filter(isBilled);
+  const { subtotal, discount, total } = billTotals(billed);
   return {
     id: visit.id,
     tableNo: row.table_no ?? "",
@@ -258,6 +265,7 @@ export async function readBillOf(
       placedAt: round.placedAt,
       mode: round.mode,
       status: round.status,
+      payment: round.payment,
       isNew: round.isNew,
       lines: round.lines,
       total: round.total,
@@ -265,6 +273,7 @@ export async function readBillOf(
     subtotal,
     discount,
     total,
+    refundedSen: billed.reduce((sum, round) => sum + round.refundedSen, 0),
   };
 }
 

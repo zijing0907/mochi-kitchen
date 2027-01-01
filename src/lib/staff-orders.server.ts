@@ -52,6 +52,7 @@ export function toStaffOrder(
       ? {
           total: o.total,
           payment: o.payment,
+          refundedSen: o.refundedSen,
           billPaid,
           guest: row.user_id === null,
           customerName: o.customerName,

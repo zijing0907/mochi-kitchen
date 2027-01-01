@@ -21,7 +21,15 @@ import {
   ttdi,
   worksAs,
 } from "./app";
-import { ago, makeDelivery, makeOrder, makeRound, makeTable, startOver } from "./staff-data";
+import {
+  ago,
+  makeDelivery,
+  makeOrder,
+  makeRound,
+  makeTable,
+  makeTakeaway,
+  startOver,
+} from "./staff-data";
 
 // The history in small parts, so a few orders are enough to come to its end.
 vi.mock("@/lib/staff", async (load) => ({
@@ -210,6 +218,22 @@ describe("what a card says", () => {
     await open(PAGE);
     expect(within(card("Table A01")).getByText("Paid")).toBeVisible();
     expect(within(card("Table A02")).getByText("Pay at counter")).toBeVisible();
+  });
+
+  it("says what was sold at the counter, that it is paid, and what was given back", async () => {
+    const [paid, partly] = [makeTakeaway({ since: ago(3) }), makeTakeaway({ since: ago(2) })];
+    partly.desk!.refundedSen = 1_775;
+    const pickup = makeOrder({ status: "ready", readyAt: ago(1), collectAt: ago(1) });
+    setOrders(paid, partly, pickup);
+    await open(PAGE);
+    const name = (order: OrderDetails) => `Takeaway #${order.orderNo.slice(-4)}`;
+    expect(within(card(name(paid))).getByText("Paid")).toBeVisible();
+    expect(within(card(name(partly))).getByText("Partly refunded")).toBeVisible();
+    expect(within(card("Pickup P001")).getByText("Paid online")).toBeVisible();
+    await pick("Order type", "Takeaway");
+    expect(names()).toEqual([name(paid), name(partly)]);
+    type(name(partly));
+    await waitFor(() => expect(names()).toEqual([name(partly)]));
   });
 
   it("is nothing about money or customers in the kitchen, but how a dish is wanted", async () => {

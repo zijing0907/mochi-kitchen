@@ -29,7 +29,7 @@ export const EVENT_KEYS: Record<string, NotificationKey> = {
   dinein_ready: "nDineReady", dining_paid: "nDiningPaid", order_confirmed: "nConfirmed",
   pickup_ready: "nPickupReady", pickup_done: "nPickupDone", pickup_reminder: "nPickupReminder",
   delivery_arrived: "nDeliveryArrived", delivery_done: "nDeliveryDone", delivery_failed: "nDeliveryFailed",
-  order_cancelled: "nCancelled", order_refunded: "nRefunded", payment_expired: "nPaymentExpired",
+  order_cancelled: "nCancelled", order_refunded: "nRefunded", refund_done: "nRefundDone", payment_expired: "nPaymentExpired",
   points_awarded: "nPointsAwarded", points_reversed: "nPointsReversed", points_expiring: "nPointsExpiring",
   tier_upgraded: "nTierUpgraded", tier_renewed: "nTierRenewed", tier_downgraded: "nTierDowngraded", tier_expiring: "nTierExpiring",
   welcome_rewards: "nWelcome", reward_redeemed: "nRedeemed", birthday_reward: "nBirthday", monthly_reward: "nMonthly", coupon_expiring: "nCouponExpiring",

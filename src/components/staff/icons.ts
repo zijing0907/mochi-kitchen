@@ -1,4 +1,12 @@
-import { Bike, createLucideIcon, ShoppingBag, Utensils, Zap, type LucideIcon } from "lucide-react";
+import {
+  Bike,
+  createLucideIcon,
+  CupSoda,
+  ShoppingBag,
+  Utensils,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 
 import type { Mode } from "@/lib/menu";
 
@@ -12,5 +20,6 @@ export const MODE_ICONS: Record<Mode, LucideIcon> = {
   dinein: Utensils,
   pickup: ShoppingBag,
   delivery: Bike,
+  takeaway: CupSoda,
   express: Zap,
 };

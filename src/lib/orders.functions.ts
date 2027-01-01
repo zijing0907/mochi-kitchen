@@ -6,6 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { membershipSnapshot, COUPON_COLUMNS, toCoupon } from "./membership.server";
 
 import { listBranches } from "./branches.server";
+import { cartSchema } from "./cart-schema";
 import { ADDRESS_COLUMNS, toSavedPlace } from "./delivery.server";
 import { limited } from "./guest-limits.server";
 import { joinNow } from "./member.server";
@@ -122,9 +123,6 @@ export const getAccount = createServerFn({ method: "GET" })
     };
   });
 
-const cartSchema = z
-  .record(z.string().max(200), z.number().int().min(1).max(99))
-  .refine((cart) => Object.keys(cart).length <= 60, "Too many lines");
 // Dine-in only. Express is retired; pick-up orders go through placePickupOrder and delivery orders
 // through placeDeliveryOrder, which also need a branch or an address, and payment.
 const orderFields = {

@@ -22,7 +22,10 @@ export function useRoleLabel(): (role: StaffRole | "staff") => string {
   return useCallback((role) => t(ROLES[role]), [t]);
 }
 
-/** A branch as its own people call it, without the café's name: "Bangsar". null is the whole café. */
+/** A branch's name without the café's own: "Bangsar". */
+export const shortBranch = (name: string): string => name.replace(/^(Mochi's|麻薯( ·)?) /, "");
+
+/** A branch as its own people call it: "Bangsar". null is the whole café. */
 export function useBranchLabel(): (branchId: string | null) => string {
   const { t, pick } = useI18n();
   const { branches } = useStore();
@@ -30,7 +33,7 @@ export function useBranchLabel(): (branchId: string | null) => string {
     (branchId) => {
       if (branchId === null) return t("allBranches");
       const branch = branches.find((b) => b.id === branchId);
-      return branch ? pick(branch.name).replace(/^(Mochi's|麻薯( ·)?) /, "") : "…";
+      return branch ? shortBranch(pick(branch.name)) : "…";
     },
     [t, pick, branches],
   );
@@ -64,6 +67,14 @@ export function useClock(): (at: number) => string {
       }),
     [lang],
   );
+}
+
+/** A day and a time that are written down: "30 Dec 2026, 12:42 PM". */
+export function useStamp(): (at: number) => string {
+  const { fill } = useI18n();
+  const date = useDate(true);
+  const clock = useClock();
+  return (at) => fill("dateTime", { date: date(at), time: clock(at) });
 }
 
 /** The same with its day, unless that is today: "Tomorrow 9:30 AM". */
@@ -101,6 +112,7 @@ const MODES: Record<Mode, Key> = {
   dinein: "modeDinein",
   pickup: "modePickup",
   delivery: "delivery",
+  takeaway: "takeaway",
   express: "express",
 };
 /** What a kind of order is called on the staff pages: "Dine-in". */

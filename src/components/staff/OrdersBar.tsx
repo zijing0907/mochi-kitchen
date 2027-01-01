@@ -31,6 +31,7 @@ import {
 import { SHOWN_MODES, type ShownMode } from "@/lib/staff-watch";
 import { cn } from "@/lib/utils";
 
+import { NewOrderLink } from "./NewOrderLink";
 import { SoundButton } from "./OrderSound";
 import { field, menu, menuItem } from "./styles";
 import { TabButton } from "./TabButton";
@@ -122,6 +123,7 @@ export function OrdersBar({
           small
           className="order-2 mt-3 @min-[54rem]/page:order-none @min-[54rem]/page:mt-3.5"
         />
+        <NewOrderLink className="order-2 mt-3 @min-[54rem]/page:order-none @min-[54rem]/page:mt-3.5" />
         <span aria-hidden="true" className="order-4 basis-full @min-[54rem]/page:order-1" />
         <Tabs
           tab={tab}

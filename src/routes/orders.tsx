@@ -80,6 +80,7 @@ const TAB_LABELS = {
 const MODE_LABELS = {
   all: "modeAll",
   dinein: "dinein",
+  takeaway: "takeaway",
   pickup: "pickup",
   delivery: "delivery",
 } as const;
@@ -466,7 +467,7 @@ function GroupCard({ group, onAgain }: { group: OrderGroup; onAgain: () => void 
     : branchName
       ? pick(branchName)
       : null;
-  const payment = paymentLabel(order, group.visit);
+  const payment = paymentLabel(group);
   const atThisTable = group.visit !== null && dining !== null && bill?.id === group.visit.id;
 
   return (

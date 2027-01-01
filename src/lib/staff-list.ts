@@ -52,7 +52,7 @@ export function sortOf({ state, sort }: Pick<Listed, "state" | "sort">): Sort {
 }
 
 /** Names that stand in front of a number on the screen, so somebody may type them too. */
-const NAMES = /\b(TABLE|PICKUP|DELIVERY|ORDER)\b/g;
+const NAMES = /\b(TABLE|TAKEAWAY|PICKUP|DELIVERY|ORDER)\b/g;
 /**
  * The number somebody means, the way numbers are written: "table a03" is A03, and "#0047" is 0047.
  * null while they have not typed any; empty when no order goes by what they typed.

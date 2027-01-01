@@ -8,7 +8,7 @@ import { ADDRESS_LABELS, DELIVERY_PREFS } from "./delivery";
 import { billRounds } from "./dining";
 import {
   allDishes,
-  PAYMENT_METHODS,
+  PAID_WITH,
   toMode,
   toTable,
   WHENS,
@@ -35,12 +35,12 @@ import { priceCart } from "./pricing";
 import { pricedRewardLines, evaluateMember } from "./membership.server";
 
 export const ORDER_COLUMNS =
-  "id, user_id, order_no, created_at, mode, pickup_when, table_no, status, lines, subtotal, discount, total, points_earned, points_status, dining_session_id, branch_id, collect_at, pickup_no, ready_at, customer_name, customer_phone, remarks, payment_status, payment_method, delivery_fee, delivery_address, delivery_lat, delivery_lng, delivery_km, delivery_pref, prep_minutes, travel_minutes, eta_min_minutes, eta_max_minutes, eta_from, eta_to, delivery_simulated, rider_name, rider_plate, status_changed_at, rating_order, rating_delivery, review_comment, paid_at, completed_at, cancelled_at, refunded_at, cancel_reason, payment_expires_at, points_multiplier, fee_discount, coupon_id, branch_snapshot" as const;
+  "id, user_id, order_no, created_at, mode, pickup_when, table_no, status, lines, subtotal, discount, total, points_earned, points_status, dining_session_id, branch_id, collect_at, pickup_no, ready_at, customer_name, customer_phone, remarks, payment_status, payment_method, delivery_fee, delivery_address, delivery_lat, delivery_lng, delivery_km, delivery_pref, prep_minutes, travel_minutes, eta_min_minutes, eta_max_minutes, eta_from, eta_to, delivery_simulated, rider_name, rider_plate, status_changed_at, rating_order, rating_delivery, review_comment, paid_at, completed_at, cancelled_at, refunded_at, refunded_sen, cancel_reason, payment_expires_at, points_multiplier, fee_discount, coupon_id, branch_snapshot" as const;
 
 export const BILL_COLUMNS = "id, table_code, payment_status, access_expires_at, coupon_id" as const;
 
 const textSchema = z.object({ en: z.string(), zh: z.string() });
-const lineSchema = z.object({
+export const lineSchema = z.object({
   key: z.string(),
   dishId: z.string(),
   choices: z.record(z.string(), z.string()),
@@ -49,7 +49,7 @@ const lineSchema = z.object({
   name: textSchema.optional().catch(undefined),
   options: z.array(textSchema).optional().catch(undefined),
 });
-const branchSchema = z.object({
+export const branchSchema = z.object({
   name_en: z.string(),
   name_zh: z.string(),
   address_en: z.string(),
@@ -104,6 +104,7 @@ export type OrderRow = Pick<
   | "completed_at"
   | "cancelled_at"
   | "refunded_at"
+  | "refunded_sen"
   | "cancel_reason"
   | "payment_expires_at"
   | "points_multiplier"
@@ -187,7 +188,7 @@ export function toOrder(row: OrderRow): Order {
     customerPhone: row.customer_phone,
     remarks: row.remarks,
     payment: PAYMENT_STATUSES.find((p) => p === row.payment_status) ?? "offline",
-    paymentMethod: PAYMENT_METHODS.find((m) => m === row.payment_method) ?? null,
+    paymentMethod: PAID_WITH.find((m) => m === row.payment_method) ?? null,
     deliveryFee: row.delivery_fee,
     delivery: row.mode === "delivery" ? toDelivery(row) : null,
     review:
@@ -198,6 +199,7 @@ export function toOrder(row: OrderRow): Order {
     completedAt: at(row.completed_at),
     cancelledAt: at(row.cancelled_at),
     refundedAt: at(row.refunded_at),
+    refundedSen: row.refunded_sen,
     cancelReason:
       row.cancel_reason === "payment_expired"
         ? "payment_expired"
@@ -220,6 +222,7 @@ export const REFUSALS = [
   "coupon_not_usable",
   "session_coupon_used",
   "table_not_available",
+  "bill_being_paid",
   "branch_not_available",
   "branch_closed",
   "slot_not_available",
@@ -379,6 +382,13 @@ export async function payPickupOrder(input: {
   return { ok: false, error: PAY_REFUSALS.find((r) => r === data) ?? "failed" };
 }
 
+/** Why an order could not be cancelled, when the database would not even look at that. */
+export function cancelRefused(error: { message: string }): CancelResult {
+  if (error.message.includes("refund_by_staff")) return { ok: false, error: "refunding" };
+  console.error("Cancelling an order failed", error);
+  return { ok: false, error: "failed" };
+}
+
 /** Cancels the caller's own pick-up order before preparing starts; a paid one gets a demo refund. */
 export async function cancelPickupOrder(input: {
   orderId: string;
@@ -392,10 +402,7 @@ export async function cancelPickupOrder(input: {
     p_guest_token: input.guestToken as string,
     p_reason: input.reason as string,
   });
-  if (error) {
-    console.error("cancel_pickup_order failed", error);
-    return { ok: false, error: "failed" };
-  }
+  if (error) return cancelRefused(error);
   if (data === "cancelled" || data === "already_cancelled") {
     const order = await readOrder(input.orderId);
     return order ? { ok: true, order } : { ok: false, error: "failed" };
@@ -535,7 +542,7 @@ export async function linkBill(input: {
   });
   if (error) console.error("link_guest_bill failed", error);
   if (data === "linked") return { ok: true };
-  if (data === "paid" || data === "expired" || data === "not_found") {
+  if (data === "paid" || data === "paying" || data === "expired" || data === "not_found") {
     return { ok: false, error: data };
   }
   return { ok: false, error: "failed" };

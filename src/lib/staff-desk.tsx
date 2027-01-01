@@ -163,7 +163,13 @@ export function useBranchData<T>(
   what: string,
   allowed: boolean,
   load: (branchId: string | null) => Promise<T | null>,
-  { keep = false, everyMs = false }: { keep?: boolean; everyMs?: number | false } = {},
+  {
+    keep = false,
+    everyMs = false,
+  }: {
+    keep?: boolean;
+    everyMs?: number | false | ((data: T | null | undefined) => number | false);
+  } = {},
 ): UseQueryResult<T | null> {
   const { user, branchId, role, live, recheck } = useDesk();
   const place = [...deskKey(user.id), branchId, role];
@@ -171,7 +177,10 @@ export function useBranchData<T>(
     queryKey: [...place, what],
     queryFn: () => inTime(load(branchId)),
     enabled: allowed,
-    refetchInterval: live ? everyMs : FALLBACK_POLL_MS,
+    refetchInterval: ({ state: { data } }) => {
+      const every = typeof everyMs === "function" ? everyMs(data) : everyMs;
+      return live ? every : Math.min(every || FALLBACK_POLL_MS, FALLBACK_POLL_MS);
+    },
     placeholderData: (last, before) =>
       keep && before?.queryKey.slice(0, -1).join() === place.join() ? last : undefined,
   });

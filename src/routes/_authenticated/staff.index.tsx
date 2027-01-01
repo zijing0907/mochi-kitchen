@@ -4,10 +4,12 @@ import { useMemo } from "react";
 import { StaleNote } from "@/components/LoadNote";
 import { Attention } from "@/components/staff/Attention";
 import { LiveOrders } from "@/components/staff/LiveOrders";
+import { NewOrderLink } from "@/components/staff/NewOrderLink";
 import { SoundButton } from "@/components/staff/OrderSound";
 import { NotYourPage, PageTitle } from "@/components/staff/StaffShell";
 import { SummaryCards } from "@/components/staff/SummaryCards";
 import { TablePanel } from "@/components/staff/TablePanel";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useI18n } from "@/lib/i18n";
 import { together, useLoad } from "@/lib/load";
 import { MYT } from "@/lib/pickup";
@@ -31,6 +33,7 @@ export const Route = createFileRoute("/_authenticated/staff/")({
 function OverviewPage() {
   const { t, lang } = useI18n();
   const { can } = useDesk();
+  const onPhone = useIsMobile();
   const { show, state, tables: tablesShown } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { query, watched, now } = useWatch();
@@ -58,7 +61,10 @@ function OverviewPage() {
           }),
         })}
       >
-        <SoundButton />
+        <div className="flex shrink-0 gap-2.5">
+          <SoundButton small={onPhone} />
+          <NewOrderLink />
+        </div>
       </PageTitle>
       <StaleNote
         load={withTables ? together(load, tablesLoad) : load}

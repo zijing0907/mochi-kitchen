@@ -283,11 +283,161 @@ export type Database = {
           },
         ]
       }
+      counter_payment_bills: {
+        Row: {
+          amount_sen: number
+          payment_id: string
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_sen: number
+          payment_id: string
+          session_id: string
+        }
+        Update: {
+          amount_sen?: number
+          payment_id?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "counter_payment_bills_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "counter_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "counter_payment_bills_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "dining_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      counter_payments: {
+        Row: {
+          amount_sen: number
+          branch_id: string
+          cart_id: string | null
+          cashier_id: string
+          cashier_name: string
+          change_sen: number | null
+          coupon_id: string | null
+          created_at: string
+          demo_answer: string | null
+          demo_silent_until: string | null
+          device_id: string | null
+          expires_at: string | null
+          id: string
+          method: string
+          order_id: string | null
+          receipt: Json | null
+          received_sen: number | null
+          reference: string | null
+          request_id: string
+          settled_at: string | null
+          state: string
+          takeaway: Json | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_sen: number
+          branch_id: string
+          cart_id?: string | null
+          cashier_id: string
+          cashier_name: string
+          change_sen?: number | null
+          coupon_id?: string | null
+          created_at?: string
+          demo_answer?: string | null
+          demo_silent_until?: string | null
+          device_id?: string | null
+          expires_at?: string | null
+          id?: string
+          method: string
+          order_id?: string | null
+          receipt?: Json | null
+          received_sen?: number | null
+          reference?: string | null
+          request_id: string
+          settled_at?: string | null
+          state?: string
+          takeaway?: Json | null
+          user_id?: string | null
+        }
+        Update: {
+          amount_sen?: number
+          branch_id?: string
+          cart_id?: string | null
+          cashier_id?: string
+          cashier_name?: string
+          change_sen?: number | null
+          coupon_id?: string | null
+          created_at?: string
+          demo_answer?: string | null
+          demo_silent_until?: string | null
+          device_id?: string | null
+          expires_at?: string | null
+          id?: string
+          method?: string
+          order_id?: string | null
+          receipt?: Json | null
+          received_sen?: number | null
+          reference?: string | null
+          request_id?: string
+          settled_at?: string | null
+          state?: string
+          takeaway?: Json | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "counter_payments_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "counter_payments_coupon_id_fkey"
+            columns: ["coupon_id"]
+            isOneToOne: false
+            referencedRelation: "coupons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "counter_payments_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "staff_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "counter_payments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "counter_payments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coupons: {
         Row: {
           amount_off: number
           created_at: string
           expires_at: string | null
+          held_for: string | null
           id: string
           item_categories: string[] | null
           kind: string
@@ -309,6 +459,7 @@ export type Database = {
           amount_off: number
           created_at?: string
           expires_at?: string | null
+          held_for?: string | null
           id?: string
           item_categories?: string[] | null
           kind?: string
@@ -329,6 +480,7 @@ export type Database = {
           amount_off?: number
           created_at?: string
           expires_at?: string | null
+          held_for?: string | null
           id?: string
           item_categories?: string[] | null
           kind?: string
@@ -467,6 +619,7 @@ export type Database = {
           id: string
           merged_into: string | null
           paid_at: string | null
+          paying_id: string | null
           payment_status: string
           rating_experience: number | null
           rating_food: number | null
@@ -486,6 +639,7 @@ export type Database = {
           id?: string
           merged_into?: string | null
           paid_at?: string | null
+          paying_id?: string | null
           payment_status?: string
           rating_experience?: number | null
           rating_food?: number | null
@@ -504,6 +658,7 @@ export type Database = {
           id?: string
           merged_into?: string | null
           paid_at?: string | null
+          paying_id?: string | null
           payment_status?: string
           rating_experience?: number | null
           rating_food?: number | null
@@ -527,6 +682,13 @@ export type Database = {
             columns: ["merged_into"]
             isOneToOne: false
             referencedRelation: "dining_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dining_sessions_paying_id_fkey"
+            columns: ["paying_id"]
+            isOneToOne: false
+            referencedRelation: "counter_payments"
             referencedColumns: ["id"]
           },
           {
@@ -593,6 +755,85 @@ export type Database = {
           window_seconds?: number
         }
         Relationships: []
+      }
+      held_orders: {
+        Row: {
+          branch_id: string
+          business_date: string
+          cart: NonNullable<Json>
+          customer_name: string | null
+          ended_at: string | null
+          ended_at_device: string | null
+          ended_by: string | null
+          ended_name: string | null
+          ended_request: string | null
+          held_at: string
+          held_by: string
+          held_name: string
+          id: string
+          number: number
+          request_id: string
+          state: string
+          total_sen: number
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          business_date: string
+          cart: NonNullable<Json>
+          customer_name?: string | null
+          ended_at?: string | null
+          ended_at_device?: string | null
+          ended_by?: string | null
+          ended_name?: string | null
+          ended_request?: string | null
+          held_at?: string
+          held_by: string
+          held_name: string
+          id?: string
+          number: number
+          request_id: string
+          state?: string
+          total_sen: number
+          user_id?: string | null
+        }
+        Update: {
+          branch_id?: string
+          business_date?: string
+          cart?: NonNullable<Json>
+          customer_name?: string | null
+          ended_at?: string | null
+          ended_at_device?: string | null
+          ended_by?: string | null
+          ended_name?: string | null
+          ended_request?: string | null
+          held_at?: string
+          held_by?: string
+          held_name?: string
+          id?: string
+          number?: number
+          request_id?: string
+          state?: string
+          total_sen?: number
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "held_orders_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "held_orders_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       membership_history: {
         Row: {
@@ -815,6 +1056,137 @@ export type Database = {
           },
         ]
       }
+      order_refunds: {
+        Row: {
+          amount_sen: number
+          approved_at: string | null
+          approved_by: string | null
+          approved_name: string | null
+          asked_at: string
+          asked_by: string
+          asked_name: string
+          branch_id: string
+          coupon_back: boolean
+          coupon_sen: number
+          demo_answer: string | null
+          demo_silent_until: string | null
+          ended_at: string | null
+          ended_by: string | null
+          ended_name: string | null
+          fee_sen: number
+          gross_sen: number
+          id: string
+          is_full: boolean
+          items: NonNullable<Json>
+          method: string
+          note: string | null
+          order_id: string
+          other_order_no: string | null
+          payment_id: string | null
+          points: number
+          points_left: number | null
+          reason: string
+          receipt: Json | null
+          reference: string | null
+          request_id: string
+          rounding_sen: number
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_sen: number
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_name?: string | null
+          asked_at?: string
+          asked_by: string
+          asked_name: string
+          branch_id: string
+          coupon_back?: boolean
+          coupon_sen: number
+          demo_answer?: string | null
+          demo_silent_until?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          ended_name?: string | null
+          fee_sen?: number
+          gross_sen: number
+          id?: string
+          is_full: boolean
+          items: NonNullable<Json>
+          method: string
+          note?: string | null
+          order_id: string
+          other_order_no?: string | null
+          payment_id?: string | null
+          points?: number
+          points_left?: number | null
+          reason: string
+          receipt?: Json | null
+          reference?: string | null
+          request_id: string
+          rounding_sen: number
+          state?: string
+        }
+        Update: {
+          amount_sen?: number
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_name?: string | null
+          asked_at?: string
+          asked_by?: string
+          asked_name?: string
+          branch_id?: string
+          coupon_back?: boolean
+          coupon_sen?: number
+          demo_answer?: string | null
+          demo_silent_until?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          ended_name?: string | null
+          fee_sen?: number
+          gross_sen?: number
+          id?: string
+          is_full?: boolean
+          items?: NonNullable<Json>
+          method?: string
+          note?: string | null
+          order_id?: string
+          other_order_no?: string | null
+          payment_id?: string | null
+          points?: number
+          points_left?: number | null
+          reason?: string
+          receipt?: Json | null
+          reference?: string | null
+          request_id?: string
+          rounding_sen?: number
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_refunds_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_refunds_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "counter_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           branch_id: string | null
@@ -862,6 +1234,7 @@ export type Database = {
           rating_order: number | null
           ready_at: string | null
           refunded_at: string | null
+          refunded_sen: number
           remarks: string | null
           request_id: string | null
           review_comment: string | null
@@ -873,6 +1246,7 @@ export type Database = {
           status_changed_at: string
           subtotal: number
           table_no: string | null
+          taken_by: string | null
           total: number
           travel_minutes: number | null
           user_id: string | null
@@ -924,6 +1298,7 @@ export type Database = {
           rating_order?: number | null
           ready_at?: string | null
           refunded_at?: string | null
+          refunded_sen?: number
           remarks?: string | null
           request_id?: string | null
           review_comment?: string | null
@@ -935,6 +1310,7 @@ export type Database = {
           status_changed_at?: string
           subtotal: number
           table_no?: string | null
+          taken_by?: string | null
           total: number
           travel_minutes?: number | null
           user_id?: string | null
@@ -985,6 +1361,7 @@ export type Database = {
           rating_order?: number | null
           ready_at?: string | null
           refunded_at?: string | null
+          refunded_sen?: number
           remarks?: string | null
           request_id?: string | null
           review_comment?: string | null
@@ -996,6 +1373,7 @@ export type Database = {
           status_changed_at?: string
           subtotal?: number
           table_no?: string | null
+          taken_by?: string | null
           total?: number
           travel_minutes?: number | null
           user_id?: string | null
@@ -1061,6 +1439,7 @@ export type Database = {
           points: number
           reason: string
           redemption_id: string | null
+          refund_id: string | null
           remaining: number
           user_id: string
         }
@@ -1074,6 +1453,7 @@ export type Database = {
           points: number
           reason: string
           redemption_id?: string | null
+          refund_id?: string | null
           remaining?: number
           user_id: string
         }
@@ -1086,6 +1466,7 @@ export type Database = {
           points?: number
           reason?: string
           redemption_id?: string | null
+          refund_id?: string | null
           remaining?: number
           user_id?: string
         }
@@ -1095,6 +1476,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "points_ledger_refund_id_fkey"
+            columns: ["refund_id"]
+            isOneToOne: false
+            referencedRelation: "order_refunds"
             referencedColumns: ["id"]
           },
         ]
@@ -1159,6 +1547,84 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "membership_tiers"
             referencedColumns: ["code"]
+          },
+        ]
+      }
+      receipt_copies: {
+        Row: {
+          at: string
+          branch_id: string
+          id: number
+          order_id: string | null
+          payment_id: string | null
+          refund_id: string | null
+          reprint: boolean
+          request_id: string
+          sent_to: string | null
+          staff_id: string
+          staff_name: string
+          way: string
+          worked: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          branch_id: string
+          id?: never
+          order_id?: string | null
+          payment_id?: string | null
+          refund_id?: string | null
+          reprint: boolean
+          request_id: string
+          sent_to?: string | null
+          staff_id: string
+          staff_name: string
+          way: string
+          worked: boolean
+        }
+        Update: {
+          at?: string
+          branch_id?: string
+          id?: never
+          order_id?: string | null
+          payment_id?: string | null
+          refund_id?: string | null
+          reprint?: boolean
+          request_id?: string
+          sent_to?: string | null
+          staff_id?: string
+          staff_name?: string
+          way?: string
+          worked?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "receipt_copies_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipt_copies_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipt_copies_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "counter_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipt_copies_refund_id_fkey"
+            columns: ["refund_id"]
+            isOneToOne: false
+            referencedRelation: "order_refunds"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2026,6 +2492,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      advance_counter_payment: {
+        Args: { p_payment_id: string }
+        Returns: undefined
+      }
+      advance_counter_payments_at: {
+        Args: { p_branch_id: string }
+        Returns: undefined
+      }
       advance_delivery_orders: {
         Args: {
           p_force_order_id: string
@@ -2033,6 +2507,31 @@ export type Database = {
           p_user_id: string
         }
         Returns: number
+      }
+      approve_refund: {
+        Args: {
+          p_actor: string
+          p_amount_sen: number
+          p_desk?: string
+          p_pin: string
+          p_refund_id: string
+        }
+        Returns: Json
+      }
+      ask_refund: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_expected_sen: number
+          p_items: Json
+          p_note: string
+          p_order_id: string
+          p_other_order_no: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
       }
       authorise_device: {
         Args: {
@@ -2117,10 +2616,36 @@ export type Database = {
         Args: { p_action: string; p_lost?: boolean; p_user_id: string }
         Returns: undefined
       }
+      complete_refund: {
+        Args: { p_actor: string; p_refund_id: string }
+        Returns: undefined
+      }
       confirm_dining_payment: {
         Args: { p_session_id: string }
         Returns: boolean
       }
+      count_wrong_pin: { Args: { p_device_id: string }; Returns: number }
+      counter_coupon_off: {
+        Args: {
+          p_coupon_id: string
+          p_lines: Json
+          p_member_id: string
+          p_mode: string
+          p_subtotal: number
+        }
+        Returns: number
+      }
+      counter_payment: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_do?: string
+          p_payment_id: string
+        }
+        Returns: Json
+      }
+      counter_payment_json: { Args: { p_payment_id: string }; Returns: Json }
+      counter_receipt: { Args: { p_payment_id: string }; Returns: Json }
       coupon_saving: {
         Args: {
           p_coupon: Omit<
@@ -2134,6 +2659,7 @@ export type Database = {
         }
         Returns: Record<string, unknown>
       }
+      coupon_words: { Args: { p_coupon_id: string }; Returns: Json }
       desk_may_place: {
         Args: {
           p_actor: string
@@ -2149,6 +2675,7 @@ export type Database = {
         Returns: string
       }
       device_lock_minutes: { Args: { p_kind: string }; Returns: number }
+      device_of: { Args: { p_desk: string }; Returns: string }
       distance_km: {
         Args: { p_lat1: number; p_lat2: number; p_lng1: number; p_lng2: number }
         Returns: number
@@ -2156,6 +2683,22 @@ export type Database = {
       drop_invites_of: {
         Args: { p_branch_id: string; p_inviter: string }
         Returns: undefined
+      }
+      end_counter_payment: {
+        Args: { p_payment_id: string; p_state: string }
+        Returns: undefined
+      }
+      end_held_order: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_held_id: string
+          p_hold?: Json
+          p_request_id: string
+        }
+        Returns: Json
       }
       ensure_member: {
         Args: {
@@ -2210,6 +2753,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      hold_order: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_hold: Json
+        }
+        Returns: Json
+      }
       invite_staff: {
         Args: {
           p_actor: string
@@ -2245,6 +2797,7 @@ export type Database = {
         Returns: boolean
       }
       may_hear_staff: { Args: { p_topic: string }; Returns: boolean }
+      member_multiplier: { Args: { p_member_id: string }; Returns: number }
       member_points_history: {
         Args: {
           p_filter: string
@@ -2273,6 +2826,7 @@ export type Database = {
         Returns: string
       }
       membership_snapshot: { Args: { p_user_id: string }; Returns: Json }
+      ms: { Args: { p_at: string }; Returns: number }
       my_staff_access: { Args: Record<PropertyKey, never>; Returns: Json }
       new_member_code: { Args: Record<PropertyKey, never>; Returns: string }
       next_order_no: { Args: { p_at?: string }; Returns: string }
@@ -2289,6 +2843,25 @@ export type Database = {
           p_old?: Json
           p_user_id?: string
         }
+        Returns: undefined
+      }
+      note_receipt_copy: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_later: boolean
+          p_order_id: string
+          p_payment_id: string
+          p_refund_id: string
+          p_request_id: string
+          p_sent_to: string
+          p_way: string
+          p_worked: boolean
+        }
+        Returns: Json
+      }
+      note_refund: {
+        Args: { p_action: string; p_actor: string; p_refund_id: string }
         Returns: undefined
       }
       note_staff_change: {
@@ -2345,6 +2918,15 @@ export type Database = {
           session: Json
           sort_at: string
         }[]
+      }
+      order_refund: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_do?: string
+          p_refund_id: string
+        }
+        Returns: Json
       }
       pay_delivery_order: {
         Args: {
@@ -2445,6 +3027,7 @@ export type Database = {
           rating_order: number | null
           ready_at: string | null
           refunded_at: string | null
+          refunded_sen: number
           remarks: string | null
           request_id: string | null
           review_comment: string | null
@@ -2456,6 +3039,7 @@ export type Database = {
           status_changed_at: string
           subtotal: number
           table_no: string | null
+          taken_by: string | null
           total: number
           travel_minutes: number | null
           user_id: string | null
@@ -2525,6 +3109,7 @@ export type Database = {
           rating_order: number | null
           ready_at: string | null
           refunded_at: string | null
+          refunded_sen: number
           remarks: string | null
           request_id: string | null
           review_comment: string | null
@@ -2536,6 +3121,7 @@ export type Database = {
           status_changed_at: string
           subtotal: number
           table_no: string | null
+          taken_by: string | null
           total: number
           travel_minutes: number | null
           user_id: string | null
@@ -2608,6 +3194,7 @@ export type Database = {
           rating_order: number | null
           ready_at: string | null
           refunded_at: string | null
+          refunded_sen: number
           remarks: string | null
           request_id: string | null
           review_comment: string | null
@@ -2619,6 +3206,7 @@ export type Database = {
           status_changed_at: string
           subtotal: number
           table_no: string | null
+          taken_by: string | null
           total: number
           travel_minutes: number | null
           user_id: string | null
@@ -2640,7 +3228,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      popular_dishes: {
+        Args: { p_branch_id: string; p_days?: number }
+        Returns: string[]
+      }
       proven_email: { Args: { p_user_id: string }; Returns: string }
+      put_on_hold: {
+        Args: { p_actor: string; p_branch_id: string; p_hold: Json }
+        Returns: Json
+      }
       read_notifications: {
         Args: {
           p_guest: string
@@ -2653,6 +3249,12 @@ export type Database = {
       }
       redeem_reward: {
         Args: { p_request_id: string; p_reward_code: string; p_user_id: string }
+        Returns: Json
+      }
+      refund_base: { Args: { p_order_id: string }; Returns: Json }
+      refund_json: { Args: { p_refund_id: string }; Returns: Json }
+      refund_quote: {
+        Args: { p_items: Json; p_order_id: string }
         Returns: Json
       }
       release_welcome_code: {
@@ -2698,9 +3300,14 @@ export type Database = {
         Args: { p_actor: string; p_desk?: string; p_device_id: string }
         Returns: string
       }
+      ring_customer: {
+        Args: { p_guest_token: string; p_user_id: string }
+        Returns: undefined
+      }
       ring_device: { Args: { p_live_key: string }; Returns: undefined }
       ring_device_pages: { Args: { p_branch_id: string }; Returns: undefined }
       ring_devices_at: { Args: { p_branch_id: string }; Returns: undefined }
+      ring_staff_at: { Args: { p_branch_id: string }; Returns: undefined }
       save_delivery_address: {
         Args: {
           p_building: string
@@ -2731,6 +3338,10 @@ export type Database = {
           p_version: number
         }
         Returns: string
+      }
+      settle_counter_payment: {
+        Args: { p_payment_id: string }
+        Returns: undefined
       }
       staff_can: {
         Args: { p_branch_id?: string; p_permission: string; p_user_id: string }
@@ -2767,6 +3378,7 @@ export type Database = {
         }
         Returns: string
       }
+      staff_name: { Args: { p_user_id: string }; Returns: string }
       staff_orders: {
         Args: { p_actor: string; p_branch_id?: string; p_limit?: number }
         Returns: {
@@ -2815,6 +3427,7 @@ export type Database = {
           rating_order: number | null
           ready_at: string | null
           refunded_at: string | null
+          refunded_sen: number
           remarks: string | null
           request_id: string | null
           review_comment: string | null
@@ -2826,6 +3439,7 @@ export type Database = {
           status_changed_at: string
           subtotal: number
           table_no: string | null
+          taken_by: string | null
           total: number
           travel_minutes: number | null
           user_id: string | null
@@ -2845,8 +3459,39 @@ export type Database = {
         Args: { p_permission: string; p_role: string }
         Returns: boolean
       }
+      staff_send_round: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_coupon_id: string
+          p_desk?: string
+          p_expected_sen: number
+          p_lines: Json
+          p_member_id: string
+          p_note: string
+          p_request_id: string
+          p_session_id: string
+          p_subtotal: number
+          p_table_id: string
+        }
+        Returns: Json
+      }
       staff_team: {
         Args: { p_actor: string; p_branch_id?: string }
+        Returns: Json
+      }
+      start_counter_payment: {
+        Args: {
+          p_actor: string
+          p_bills: string[]
+          p_branch_id: string
+          p_cart: Json
+          p_desk?: string
+          p_expected_sen: number
+          p_method: string
+          p_received_sen: number
+          p_request_id: string
+        }
         Returns: Json
       }
       start_desk: {
@@ -2967,6 +3612,15 @@ export type Database = {
         Args: { p_guest: string; p_user: string }
         Returns: undefined
       }
+      take_back_points: {
+        Args: {
+          p_order_id: string
+          p_points: number
+          p_refund_id: string
+          p_user_id: string
+        }
+        Returns: number
+      }
       take_erasure_work: {
         Args: { p_limit?: number; p_user_id?: string }
         Returns: {
@@ -2994,6 +3648,7 @@ export type Database = {
         }
         Returns: number
       }
+      unsold_at: { Args: { p_branch_id: string; p_lines: Json }; Returns: Json }
       update_member_profile: {
         Args: {
           p_avatar: string

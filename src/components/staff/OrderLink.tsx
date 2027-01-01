@@ -31,3 +31,13 @@ export function useOpenDetails() {
   }, [id, history, navigate]);
   return { id, close };
 }
+
+/** The way back from a page about one order: to where it was opened, or to the history with that order open. */
+export function useBackToOrder(orderId: string): () => void {
+  const navigate = useNavigate();
+  const { history } = useRouter();
+  return useCallback(() => {
+    if (history.canGoBack()) history.back();
+    else void navigate({ to: "/staff/orders", search: { state: "history", order: orderId } });
+  }, [history, navigate, orderId]);
+}

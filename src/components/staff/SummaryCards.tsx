@@ -46,8 +46,8 @@ export function SummaryCards({
       : { text: t("onTime") };
   const readyNote: Note = !ready
     ? null
-    : ready.pickup > 0
-      ? { text: tn("pickupCount", ready.pickup) }
+    : ready.collect > 0
+      ? { text: tn("pickupCount", ready.collect) }
       : ready.dinein > 0
         ? { text: tn("serveCount", ready.dinein) }
         : null;

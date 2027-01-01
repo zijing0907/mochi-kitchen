@@ -39,10 +39,18 @@ import { Route as SupportIndexRouteImport } from './routes/support/index'
 import { Route as SupportTicketIdRouteImport } from './routes/support/$ticketId'
 import { Route as SupportNewRouteImport } from './routes/support/new'
 import { Route as AuthenticatedStaffIndexRouteImport } from './routes/_authenticated/staff.index'
+import { Route as AuthenticatedStaffCashierRouteImport } from './routes/_authenticated/staff.cashier'
 import { Route as AuthenticatedStaffDeviceRouteImport } from './routes/_authenticated/staff.device'
 import { Route as AuthenticatedStaffDevicesRouteImport } from './routes/_authenticated/staff.devices'
 import { Route as AuthenticatedStaffOrdersRouteImport } from './routes/_authenticated/staff.orders'
 import { Route as AuthenticatedStaffTeamRouteImport } from './routes/_authenticated/staff.team'
+import { Route as AuthenticatedStaffCashierIndexRouteImport } from './routes/_authenticated/staff.cashier.index'
+import { Route as AuthenticatedStaffCashierBillsRouteImport } from './routes/_authenticated/staff.cashier.bills'
+import { Route as AuthenticatedStaffCashierHeldRouteImport } from './routes/_authenticated/staff.cashier.held'
+import { Route as AuthenticatedStaffCashierPayRouteImport } from './routes/_authenticated/staff.cashier.pay'
+import { Route as AuthenticatedStaffCashierReceiptPaymentIdRouteImport } from './routes/_authenticated/staff.cashier.receipt.$paymentId'
+import { Route as AuthenticatedStaffOrdersOrderIdReceiptRouteImport } from './routes/_authenticated/staff.orders_.$orderId.receipt'
+import { Route as AuthenticatedStaffOrdersOrderIdRefundRouteImport } from './routes/_authenticated/staff.orders_.$orderId.refund'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -193,6 +201,12 @@ const AuthenticatedStaffIndexRoute = AuthenticatedStaffIndexRouteImport.update({
   path: '/staff/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStaffCashierRoute =
+  AuthenticatedStaffCashierRouteImport.update({
+    id: '/staff/cashier',
+    path: '/staff/cashier',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedStaffDeviceRoute =
   AuthenticatedStaffDeviceRouteImport.update({
     id: '/staff/device',
@@ -216,6 +230,48 @@ const AuthenticatedStaffTeamRoute = AuthenticatedStaffTeamRouteImport.update({
   path: '/staff/team',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStaffCashierIndexRoute =
+  AuthenticatedStaffCashierIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedStaffCashierRoute,
+  } as any)
+const AuthenticatedStaffCashierBillsRoute =
+  AuthenticatedStaffCashierBillsRouteImport.update({
+    id: '/bills',
+    path: '/bills',
+    getParentRoute: () => AuthenticatedStaffCashierRoute,
+  } as any)
+const AuthenticatedStaffCashierHeldRoute =
+  AuthenticatedStaffCashierHeldRouteImport.update({
+    id: '/held',
+    path: '/held',
+    getParentRoute: () => AuthenticatedStaffCashierRoute,
+  } as any)
+const AuthenticatedStaffCashierPayRoute =
+  AuthenticatedStaffCashierPayRouteImport.update({
+    id: '/pay',
+    path: '/pay',
+    getParentRoute: () => AuthenticatedStaffCashierRoute,
+  } as any)
+const AuthenticatedStaffCashierReceiptPaymentIdRoute =
+  AuthenticatedStaffCashierReceiptPaymentIdRouteImport.update({
+    id: '/receipt/$paymentId',
+    path: '/receipt/$paymentId',
+    getParentRoute: () => AuthenticatedStaffCashierRoute,
+  } as any)
+const AuthenticatedStaffOrdersOrderIdReceiptRoute =
+  AuthenticatedStaffOrdersOrderIdReceiptRouteImport.update({
+    id: '/staff/orders_/$orderId/receipt',
+    path: '/staff/orders/$orderId/receipt',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedStaffOrdersOrderIdRefundRoute =
+  AuthenticatedStaffOrdersOrderIdRefundRouteImport.update({
+    id: '/staff/orders_/$orderId/refund',
+    path: '/staff/orders/$orderId/refund',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -246,11 +302,19 @@ export interface FileRoutesByFullPath {
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
+  '/staff/cashier': typeof AuthenticatedStaffCashierRouteWithChildren
   '/staff/device': typeof AuthenticatedStaffDeviceRoute
   '/staff/devices': typeof AuthenticatedStaffDevicesRoute
   '/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/staff/team': typeof AuthenticatedStaffTeamRoute
   '/staff/': typeof AuthenticatedStaffIndexRoute
+  '/staff/cashier/bills': typeof AuthenticatedStaffCashierBillsRoute
+  '/staff/cashier/held': typeof AuthenticatedStaffCashierHeldRoute
+  '/staff/cashier/pay': typeof AuthenticatedStaffCashierPayRoute
+  '/staff/cashier/': typeof AuthenticatedStaffCashierIndexRoute
+  '/staff/cashier/receipt/$paymentId': typeof AuthenticatedStaffCashierReceiptPaymentIdRoute
+  '/staff/orders/$orderId/receipt': typeof AuthenticatedStaffOrdersOrderIdReceiptRoute
+  '/staff/orders/$orderId/refund': typeof AuthenticatedStaffOrdersOrderIdRefundRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -286,6 +350,13 @@ export interface FileRoutesByTo {
   '/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/staff/team': typeof AuthenticatedStaffTeamRoute
   '/staff': typeof AuthenticatedStaffIndexRoute
+  '/staff/cashier/bills': typeof AuthenticatedStaffCashierBillsRoute
+  '/staff/cashier/held': typeof AuthenticatedStaffCashierHeldRoute
+  '/staff/cashier/pay': typeof AuthenticatedStaffCashierPayRoute
+  '/staff/cashier': typeof AuthenticatedStaffCashierIndexRoute
+  '/staff/cashier/receipt/$paymentId': typeof AuthenticatedStaffCashierReceiptPaymentIdRoute
+  '/staff/orders/$orderId/receipt': typeof AuthenticatedStaffOrdersOrderIdReceiptRoute
+  '/staff/orders/$orderId/refund': typeof AuthenticatedStaffOrdersOrderIdRefundRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -318,11 +389,19 @@ export interface FileRoutesById {
   '/support/$ticketId': typeof SupportTicketIdRoute
   '/support/new': typeof SupportNewRoute
   '/support/': typeof SupportIndexRoute
+  '/_authenticated/staff/cashier': typeof AuthenticatedStaffCashierRouteWithChildren
   '/_authenticated/staff/device': typeof AuthenticatedStaffDeviceRoute
   '/_authenticated/staff/devices': typeof AuthenticatedStaffDevicesRoute
   '/_authenticated/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/_authenticated/staff/team': typeof AuthenticatedStaffTeamRoute
   '/_authenticated/staff/': typeof AuthenticatedStaffIndexRoute
+  '/_authenticated/staff/cashier/bills': typeof AuthenticatedStaffCashierBillsRoute
+  '/_authenticated/staff/cashier/held': typeof AuthenticatedStaffCashierHeldRoute
+  '/_authenticated/staff/cashier/pay': typeof AuthenticatedStaffCashierPayRoute
+  '/_authenticated/staff/cashier/': typeof AuthenticatedStaffCashierIndexRoute
+  '/_authenticated/staff/cashier/receipt/$paymentId': typeof AuthenticatedStaffCashierReceiptPaymentIdRoute
+  '/_authenticated/staff/orders_/$orderId/receipt': typeof AuthenticatedStaffOrdersOrderIdReceiptRoute
+  '/_authenticated/staff/orders_/$orderId/refund': typeof AuthenticatedStaffOrdersOrderIdRefundRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -355,11 +434,19 @@ export interface FileRouteTypes {
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
+    | '/staff/cashier'
     | '/staff/device'
     | '/staff/devices'
     | '/staff/orders'
     | '/staff/team'
     | '/staff/'
+    | '/staff/cashier/bills'
+    | '/staff/cashier/held'
+    | '/staff/cashier/pay'
+    | '/staff/cashier/'
+    | '/staff/cashier/receipt/$paymentId'
+    | '/staff/orders/$orderId/receipt'
+    | '/staff/orders/$orderId/refund'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -395,6 +482,13 @@ export interface FileRouteTypes {
     | '/staff/orders'
     | '/staff/team'
     | '/staff'
+    | '/staff/cashier/bills'
+    | '/staff/cashier/held'
+    | '/staff/cashier/pay'
+    | '/staff/cashier'
+    | '/staff/cashier/receipt/$paymentId'
+    | '/staff/orders/$orderId/receipt'
+    | '/staff/orders/$orderId/refund'
   id:
     | '__root__'
     | '/'
@@ -426,11 +520,19 @@ export interface FileRouteTypes {
     | '/support/$ticketId'
     | '/support/new'
     | '/support/'
+    | '/_authenticated/staff/cashier'
     | '/_authenticated/staff/device'
     | '/_authenticated/staff/devices'
     | '/_authenticated/staff/orders'
     | '/_authenticated/staff/team'
     | '/_authenticated/staff/'
+    | '/_authenticated/staff/cashier/bills'
+    | '/_authenticated/staff/cashier/held'
+    | '/_authenticated/staff/cashier/pay'
+    | '/_authenticated/staff/cashier/'
+    | '/_authenticated/staff/cashier/receipt/$paymentId'
+    | '/_authenticated/staff/orders_/$orderId/receipt'
+    | '/_authenticated/staff/orders_/$orderId/refund'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -677,6 +779,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStaffIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/staff/cashier': {
+      id: '/_authenticated/staff/cashier'
+      path: '/staff/cashier'
+      fullPath: '/staff/cashier'
+      preLoaderRoute: typeof AuthenticatedStaffCashierRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/staff/device': {
       id: '/_authenticated/staff/device'
       path: '/staff/device'
@@ -705,23 +814,103 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStaffTeamRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/staff/cashier/': {
+      id: '/_authenticated/staff/cashier/'
+      path: '/'
+      fullPath: '/staff/cashier/'
+      preLoaderRoute: typeof AuthenticatedStaffCashierIndexRouteImport
+      parentRoute: typeof AuthenticatedStaffCashierRoute
+    }
+    '/_authenticated/staff/cashier/bills': {
+      id: '/_authenticated/staff/cashier/bills'
+      path: '/bills'
+      fullPath: '/staff/cashier/bills'
+      preLoaderRoute: typeof AuthenticatedStaffCashierBillsRouteImport
+      parentRoute: typeof AuthenticatedStaffCashierRoute
+    }
+    '/_authenticated/staff/cashier/held': {
+      id: '/_authenticated/staff/cashier/held'
+      path: '/held'
+      fullPath: '/staff/cashier/held'
+      preLoaderRoute: typeof AuthenticatedStaffCashierHeldRouteImport
+      parentRoute: typeof AuthenticatedStaffCashierRoute
+    }
+    '/_authenticated/staff/cashier/pay': {
+      id: '/_authenticated/staff/cashier/pay'
+      path: '/pay'
+      fullPath: '/staff/cashier/pay'
+      preLoaderRoute: typeof AuthenticatedStaffCashierPayRouteImport
+      parentRoute: typeof AuthenticatedStaffCashierRoute
+    }
+    '/_authenticated/staff/cashier/receipt/$paymentId': {
+      id: '/_authenticated/staff/cashier/receipt/$paymentId'
+      path: '/receipt/$paymentId'
+      fullPath: '/staff/cashier/receipt/$paymentId'
+      preLoaderRoute: typeof AuthenticatedStaffCashierReceiptPaymentIdRouteImport
+      parentRoute: typeof AuthenticatedStaffCashierRoute
+    }
+    '/_authenticated/staff/orders_/$orderId/receipt': {
+      id: '/_authenticated/staff/orders_/$orderId/receipt'
+      path: '/staff/orders/$orderId/receipt'
+      fullPath: '/staff/orders/$orderId/receipt'
+      preLoaderRoute: typeof AuthenticatedStaffOrdersOrderIdReceiptRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/staff/orders_/$orderId/refund': {
+      id: '/_authenticated/staff/orders_/$orderId/refund'
+      path: '/staff/orders/$orderId/refund'
+      fullPath: '/staff/orders/$orderId/refund'
+      preLoaderRoute: typeof AuthenticatedStaffOrdersOrderIdRefundRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
+interface AuthenticatedStaffCashierRouteChildren {
+  AuthenticatedStaffCashierBillsRoute: typeof AuthenticatedStaffCashierBillsRoute
+  AuthenticatedStaffCashierHeldRoute: typeof AuthenticatedStaffCashierHeldRoute
+  AuthenticatedStaffCashierPayRoute: typeof AuthenticatedStaffCashierPayRoute
+  AuthenticatedStaffCashierIndexRoute: typeof AuthenticatedStaffCashierIndexRoute
+  AuthenticatedStaffCashierReceiptPaymentIdRoute: typeof AuthenticatedStaffCashierReceiptPaymentIdRoute
+}
+
+const AuthenticatedStaffCashierRouteChildren: AuthenticatedStaffCashierRouteChildren =
+  {
+    AuthenticatedStaffCashierBillsRoute: AuthenticatedStaffCashierBillsRoute,
+    AuthenticatedStaffCashierHeldRoute: AuthenticatedStaffCashierHeldRoute,
+    AuthenticatedStaffCashierPayRoute: AuthenticatedStaffCashierPayRoute,
+    AuthenticatedStaffCashierIndexRoute: AuthenticatedStaffCashierIndexRoute,
+    AuthenticatedStaffCashierReceiptPaymentIdRoute:
+      AuthenticatedStaffCashierReceiptPaymentIdRoute,
+  }
+
+const AuthenticatedStaffCashierRouteWithChildren =
+  AuthenticatedStaffCashierRoute._addFileChildren(
+    AuthenticatedStaffCashierRouteChildren,
+  )
+
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedStaffCashierRoute: typeof AuthenticatedStaffCashierRouteWithChildren
   AuthenticatedStaffDeviceRoute: typeof AuthenticatedStaffDeviceRoute
   AuthenticatedStaffDevicesRoute: typeof AuthenticatedStaffDevicesRoute
   AuthenticatedStaffOrdersRoute: typeof AuthenticatedStaffOrdersRoute
   AuthenticatedStaffTeamRoute: typeof AuthenticatedStaffTeamRoute
   AuthenticatedStaffIndexRoute: typeof AuthenticatedStaffIndexRoute
+  AuthenticatedStaffOrdersOrderIdReceiptRoute: typeof AuthenticatedStaffOrdersOrderIdReceiptRoute
+  AuthenticatedStaffOrdersOrderIdRefundRoute: typeof AuthenticatedStaffOrdersOrderIdRefundRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedStaffCashierRoute: AuthenticatedStaffCashierRouteWithChildren,
   AuthenticatedStaffDeviceRoute: AuthenticatedStaffDeviceRoute,
   AuthenticatedStaffDevicesRoute: AuthenticatedStaffDevicesRoute,
   AuthenticatedStaffOrdersRoute: AuthenticatedStaffOrdersRoute,
   AuthenticatedStaffTeamRoute: AuthenticatedStaffTeamRoute,
   AuthenticatedStaffIndexRoute: AuthenticatedStaffIndexRoute,
+  AuthenticatedStaffOrdersOrderIdReceiptRoute:
+    AuthenticatedStaffOrdersOrderIdReceiptRoute,
+  AuthenticatedStaffOrdersOrderIdRefundRoute:
+    AuthenticatedStaffOrdersOrderIdRefundRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

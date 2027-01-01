@@ -244,6 +244,7 @@ describe("a bill ordered at the table before signing in", () => {
 
     it.each([
       ["paid", "no longer open"],
+      ["paying", "being paid at the counter right now"],
       ["not_found", "no longer open"],
       ["expired", "pay at the counter"],
     ])("says why there is nothing to try again: %s", async (error, words) => {

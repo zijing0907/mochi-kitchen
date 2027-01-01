@@ -1,9 +1,11 @@
 import { Delete } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { PIN_LENGTH } from "@/lib/device";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+
+import { usePin } from "./use-pin";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 const keyClass =
@@ -27,59 +29,17 @@ export function PinPad({
   disabled?: boolean;
 }) {
   const { t, tn } = useI18n();
-  const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
-  // Quick fingers type the next digit before the page has drawn the last one.
-  const typed = useRef("");
-  const stopped = useRef(false);
-  stopped.current = busy || disabled;
-
-  const change = useCallback((next: string) => {
-    typed.current = next;
-    setPin(next);
-  }, []);
-  const add = useCallback(
-    (digit: string) => {
-      if (stopped.current || typed.current.length >= PIN_LENGTH) return;
-      if (typed.current === "") onTyping?.();
-      change(typed.current + digit);
-      if (typed.current.length < PIN_LENGTH) return;
-      stopped.current = true;
-      setBusy(true);
-      void onFull(typed.current).finally(() => {
-        change("");
-        setBusy(false);
-      });
-    },
-    [change, onFull, onTyping],
-  );
-  const remove = useCallback(
-    (all: boolean) => {
-      if (!stopped.current) change(all ? "" : typed.current.slice(0, -1));
-    },
-    [change],
-  );
-
-  useEffect(() => {
-    const press = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (/^\d$/.test(event.key)) add(event.key);
-      else if (event.key === "Backspace") remove(false);
-      else if (event.key === "Escape" || event.key === "Delete") remove(true);
-      else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
-  }, [add, remove]);
-  // Nobody finds half a PIN of somebody who was called away.
-  useEffect(() => {
-    if (pin === "" || busy) return;
-    const timer = window.setTimeout(() => change(""), 30_000);
-    return () => window.clearTimeout(timer);
-  }, [pin, busy, change]);
-
+  const full = (pin: string) => {
+    setBusy(true);
+    void onFull(pin).finally(() => {
+      forget();
+      setBusy(false);
+    });
+  };
   const off = busy || disabled;
+  const { pin, add, remove, forget } = usePin({ disabled: off, onTyping, onFull: full });
+
   return (
     <>
       <p

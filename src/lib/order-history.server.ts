@@ -11,10 +11,12 @@ import {
   type HistoryPage,
   type OrderDetail,
   type OrderGroup,
+  type PaymentEntry,
   type Visit,
 } from "./order-history";
 import type { ReviewResult } from "./order-types";
 import { expireUnpaid, ORDER_COLUMNS, toOrder, type OrderRow } from "./orders.server";
+import { paymentOf } from "./payment-of.server";
 
 /** Whose orders are read: a member by their id, or a guest by the private code kept in their browser. */
 export type Owner = { userId: string | null; guestToken: string | null };
@@ -86,6 +88,26 @@ export async function readHistory(
   return { groups, more: (data?.length ?? 0) > HISTORY_PAGE_SIZE };
 }
 
+/** How a visit was paid for; nothing about one that was paid for before the counter kept that. */
+async function paidAtCounter(order: {
+  id: string;
+  dining_session_id: string | null;
+}): Promise<PaymentEntry[]> {
+  const payment = await paymentOf(order);
+  if (!payment) return [];
+  return [
+    {
+      orderId: order.id,
+      method: payment.method,
+      outcome: "paid",
+      amount: payment.amount_sen,
+      reference: payment.reference,
+      at: Date.parse(payment.settled_at ?? ""),
+      demo: payment.method !== "cash",
+    },
+  ];
+}
+
 /**
  * One order with everything its details and receipt show: every round of its dining visit, the
  * payment attempts and refunds, the points and the coupon. Null unless the order is the caller's own.
@@ -134,13 +156,19 @@ export async function readOrderDetail(owner: Owner, orderId: string): Promise<Or
 
   const ids = rows.map((r) => r.id);
   const couponIds = rows.flatMap((r) => (r.coupon_id ? [r.coupon_id] : []));
-  const [payments, points, coupons] = await Promise.all([
+  const [payments, refunds, points, coupons] = await Promise.all([
     supabaseAdmin
       .from("order_payments")
       .select("order_id, method, outcome, amount, reference, created_at, demo")
       .in("order_id", ids)
       .order("created_at")
       .order("id")
+      .limit(200),
+    supabaseAdmin
+      .from("order_refunds")
+      .select("order_id, method, amount_sen, reference, ended_at")
+      .in("order_id", ids)
+      .eq("state", "completed")
       .limit(200),
     owner.userId
       ? supabaseAdmin
@@ -160,10 +188,15 @@ export async function readOrderDetail(owner: Owner, orderId: string): Promise<Or
           .in("id", couponIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
-  if (payments.error || points.error || coupons.error) throw new Error("Could not load the order");
+  if (payments.error || refunds.error || points.error || coupons.error) {
+    throw new Error("Could not load the order");
+  }
 
   const orders = rows.map(toOrder);
   const last = orders[orders.length - 1];
+  const atCounter = visit?.paid ? await paidAtCounter(first.data) : [];
+  // What staff gave back has its own list, with every part of it, so it must not count twice.
+  const byStaff = new Set(refunds.data.map(({ reference }) => reference));
   return {
     group: {
       key: sessionId ?? first.data.id,
@@ -171,15 +204,29 @@ export async function readOrderDetail(owner: Owner, orderId: string): Promise<Or
       visit,
       orders,
     },
-    payments: (payments.data ?? []).map((p) => ({
-      orderId: p.order_id,
-      method: p.method,
-      outcome: p.outcome,
-      amount: p.amount,
-      reference: p.reference,
-      at: new Date(p.created_at).getTime(),
-      demo: p.demo,
-    })),
+    payments: [
+      ...atCounter,
+      ...payments.data
+        .filter((p) => p.outcome !== "refunded" || !byStaff.has(p.reference))
+        .map((p) => ({
+          orderId: p.order_id,
+          method: p.method,
+          outcome: p.outcome,
+          amount: p.amount * 100,
+          reference: p.reference,
+          at: Date.parse(p.created_at),
+          demo: p.demo,
+        })),
+      ...refunds.data.map((p) => ({
+        orderId: p.order_id,
+        method: p.method,
+        outcome: "refunded",
+        amount: p.amount_sen,
+        reference: p.reference,
+        at: Date.parse(p.ended_at ?? ""),
+        demo: p.method !== "cash",
+      })),
+    ].sort((a, b) => a.at - b.at),
     points: (points.data ?? []).flatMap((p) =>
       p.order_id
         ? [
@@ -200,7 +247,9 @@ export async function readOrderDetail(owner: Owner, orderId: string): Promise<Or
           orderId: r.id,
           title:
             coupon.title_en && coupon.title_zh ? { en: coupon.title_en, zh: coupon.title_zh } : null,
-          restored: coupon.used_at === null && r.status === "cancelled",
+          restored:
+            coupon.used_at === null &&
+            (r.status === "cancelled" || r.payment_status === "refunded"),
         },
       ];
     }),

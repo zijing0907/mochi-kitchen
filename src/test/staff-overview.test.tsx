@@ -505,10 +505,24 @@ describe("the tables", () => {
     expect(customers.map((customer) => customer.textContent)).toEqual([
       "Guest · 2 roundsWaiting <1 min",
       "Member · 1 round",
+      "Take payment",
     ]);
     fireEvent.click(customers[1]!);
     await settle();
     expect(page.url()).toBe(`/staff?order=${theirs[0]!.id}`);
+  });
+
+  it("lead to the bills of theirs that are to be paid", async () => {
+    const [mine, theirs] = [makeRound(a01), makeRound(a01)];
+    sits(a01, [mine]);
+    sits(a01, [theirs]);
+    setOrders(mine, theirs);
+    const page = await open(STAFF);
+    const [tile] = screen.getAllByTestId("table");
+    fireEvent.keyDown(within(tile!).getByRole("button"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Take payment" }));
+    await settle();
+    expect(page.url()).toBe(`/staff/cashier/bills?table=${a01.id}`);
   });
 
   it("are none at a branch that has none", async () => {
@@ -516,6 +530,21 @@ describe("the tables", () => {
     await open(STAFF);
     expect(screen.getByText("This branch has no tables.")).toBeVisible();
     expect(cards()[3]).toBe("Tables in use0/0");
+  });
+});
+
+describe("a new order", () => {
+  it("is taken at the counter", async () => {
+    const page = await open(STAFF);
+    fireEvent.click(screen.getByRole("link", { name: "New order" }));
+    await settle();
+    expect(page.url()).toBe("/staff/cashier");
+  });
+
+  it("is not for the kitchen", async () => {
+    worksAs(staffAt([klcc, "kitchen"]));
+    await open(STAFF);
+    expect(screen.queryByRole("link", { name: "New order" })).toBeNull();
   });
 });
 
