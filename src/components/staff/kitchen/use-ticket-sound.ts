@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { canChime, chimeOnce, isAwake, wakeChime, type Loudness } from "@/lib/chime";
 import { isToMake, ticketsAt, type AtStation, type KitchenOrder } from "@/lib/kitchen";
+import { callOf } from "@/lib/staff";
 
 /**
  * Sounds once for each ticket that comes to this display, and not for those that were there before it was
@@ -27,7 +28,9 @@ export function useTicketSound(
       orders && now !== null
         ? ticketsAt(orders, which, now)
             .filter(isToMake)
-            .map(({ order }) => order.id)
+            .map(({ order: { id, again, paidAt } }) =>
+              callOf({ id, remadeAt: again ? paidAt : null }),
+            )
             .join()
         : null;
     return [at(null), at(station)];

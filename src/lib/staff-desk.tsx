@@ -70,7 +70,7 @@ const BRANCH_KEY = "mochi-staff-branch";
 const WHOLE_CAFE = "all";
 
 /** Everything loaded for a branch is kept apart by person, branch and role, so none of it outlives either. */
-const deskKey = (userId: string) => ["staff", userId, "desk"] as const;
+export const deskKey = (userId: string) => ["staff", userId, "desk"] as const;
 
 export function DeskProvider({
   user,

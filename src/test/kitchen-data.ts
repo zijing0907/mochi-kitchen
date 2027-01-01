@@ -38,6 +38,7 @@ export const makeTicket = (over: Partial<KitchenOrder> = {}): KitchenOrder => {
     tableNo: null,
     round: null,
     note: null,
+    again: false,
     paidAt,
     prepStartAt: paidAt,
     collectAt: null,

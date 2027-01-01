@@ -52,9 +52,13 @@ export function calledNo({
 export const soldNo = ({ mode, orderNo }: Pick<Order, "mode" | "orderNo">): string | null =>
   mode === "takeaway" ? calledNo({ mode, orderNo, tableNo: null, pickupNo: null }) : null;
 /** A pick-up or delivery order the customer may still cancel: nothing has been prepared yet. */
-export function cancellable(order: Pick<Order, "mode" | "status" | "payment">): boolean {
+export function cancellable(
+  order: Pick<Order, "mode" | "status" | "payment"> & Partial<Pick<Order, "delivery">>,
+): boolean {
   // Orders paid outside the app (dine-in, older delivery orders) are not cancelled here.
   if (order.payment === "offline") return false;
+  // It is made for the second time.
+  if (order.delivery?.trouble) return false;
   if (order.mode === "pickup") {
     return (
       order.status === "awaiting_payment" ||
@@ -125,6 +129,34 @@ export type Order = {
 export const CANCEL_REASONS = ["changed_mind", "wrong_items", "long_wait", "by_mistake", "other"] as const;
 export type CancelReason = (typeof CANCEL_REASONS)[number];
 
+/** How it goes on with a delivery that its rider could not hand over. */
+export const TROUBLES = [
+  "unreached",
+  "deciding",
+  "coming_back",
+  "hold",
+  "hold_over",
+  "retry",
+  "remake",
+  "refund",
+  "closed",
+] as const;
+export type Trouble = {
+  /** What was decided, or what its customer waits for until then. "hold": it is kept at the branch for them. */
+  state: (typeof TROUBLES)[number];
+  /** When it is back at the branch, and until when it is kept there. */
+  backAt: number | null;
+  until: number | null;
+  /** That was done, so nobody waits for anything more. */
+  over: boolean;
+  /** Why it was closed without a refund. */
+  reason: import("./i18n").Text | null;
+};
+/** Nobody is on the way to the door with it, and somebody has to do something about it first. */
+export const isStuck = (
+  trouble: Trouble | null | undefined,
+): trouble is Trouble & { over: false } => trouble != null && !trouble.over;
+
 export type OrderDelivery = {
   address: AddressFields;
   lat: number;
@@ -144,6 +176,8 @@ export type OrderDelivery = {
   rider: { name: string; plate: string } | null;
   /** When the current status began, on the server's clock. */
   stageAt: number;
+  /** What became of it the last time that it did not reach its customer; null when that never happened. */
+  trouble: Trouble | null;
 };
 
 /**

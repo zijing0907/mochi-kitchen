@@ -6,6 +6,7 @@ import type { CounterOrder } from "@/lib/counter";
 import { startPayment } from "@/lib/counter-pay.server";
 import { holdOrder } from "@/lib/counter.server";
 import { advanceDeliveries } from "@/lib/delivery.server";
+import { handToRider, readHandover } from "@/lib/handover.server";
 import { STATIONS, type AtStation, type KitchenOrder, type Station } from "@/lib/kitchen";
 import {
   cancelItems,
@@ -910,7 +911,9 @@ describe.skipIf(!enabled)("the kitchen display", { concurrent: true }, () => {
   it("lets managers and admins change the time limits, for every page at once", async () => {
     const limits = async (by: Actor = meilin.id, branch = there) =>
       (await readOpenOrders(by, branch))!.limits[branch];
-    expect(await limits(elsewhere.id)).toEqual({ warn: 8, late: 15 });
+    // How long something waits for its customer or rider is the same in the whole café.
+    const { handover } = (await limits(elsewhere.id))!;
+    expect(await limits(elsewhere.id)).toEqual({ warn: 8, late: 15, handover });
     for (const { id } of [elsewhere, cook!, hana, meilin])
       expect(await saveLimits(id, there, { warn: 5, late: 10 })).toBe("forbidden");
     const collectAt = Date.now() + 5 * MINUTE;
@@ -921,7 +924,7 @@ describe.skipIf(!enabled)("the kitchen display", { concurrent: true }, () => {
       collect_at: new Date(collectAt).toISOString(),
     });
     expect(await saveLimits(aisha!.id, there, { warn: 5, late: 10 })).toBe("saved");
-    expect(await limits(elsewhere.id)).toEqual({ warn: 5, late: 10 });
+    expect(await limits(elsewhere.id)).toEqual({ warn: 5, late: 10, handover });
     const kitchenBoard = (await board(cook!.id, there))!;
     expect(kitchenBoard.limits).toEqual({ warn: 5, late: 10 });
     expect(kitchenBoard.orders.find((one) => one.id === id)?.prepStartAt).toBe(
@@ -1002,7 +1005,7 @@ describe.skipIf(!enabled)("the kitchen display", { concurrent: true }, () => {
     expect(await checkOwnPin(hana.id, pin.hana)).toEqual({ result: "open" });
   });
 
-  it("makes a demo delivery wait for the kitchen, and its rider come by itself", async () => {
+  it("makes a demo delivery wait for the kitchen, and its rider for somebody at the desk", async () => {
     const guest = newGuest();
     const long = new Date(Date.now() - 60 * MINUTE).toISOString();
     const id = await place({
@@ -1010,6 +1013,7 @@ describe.skipIf(!enabled)("the kitchen display", { concurrent: true }, () => {
       mode: "delivery",
       delivery_simulated: true,
       travel_minutes: 10,
+      paid_at: long,
     });
     const passes = async (status?: string) => {
       must(
@@ -1024,10 +1028,21 @@ describe.skipIf(!enabled)("the kitchen display", { concurrent: true }, () => {
     expect(await start(id)).toBe("moved");
     await passes("preparing");
     expect((await finish(id)).status).toBe("ready");
-    expect(["rider_assigned", "picked_up", "on_the_way", "arrived", "done"]).toContain(
-      await passes(),
-    );
+    await passes("ready");
+    const { rider } = (await readHandover(meilin.id, here))!.orders.find((one) => one.id === id)!;
+    expect(rider?.arrivedAt).toEqual(expect.any(Number));
+    const given = await handToRider(meilin.id, {
+      orderId: id,
+      assignmentId: rider!.id,
+      here: false,
+      requestId: crypto.randomUUID(),
+    });
+    expect(given.result).toBe("done");
+    // From then on it is the rider's, also while that can still be undone.
+    expect(await seen(id)).toBeUndefined();
     expect(await putBack(kitchen.id, { orderId: id, station: null })).toBe("changed");
+    await undoIsOver();
+    expect(["picked_up", "on_the_way", "arrived", "done"]).toContain(await passes());
   });
 
   it("is out of reach for everybody who does not go through the café's server", async () => {

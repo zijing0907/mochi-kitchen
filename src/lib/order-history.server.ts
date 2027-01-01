@@ -15,7 +15,7 @@ import {
   type Visit,
 } from "./order-history";
 import type { ReviewResult } from "./order-types";
-import { expireUnpaid, ORDER_COLUMNS, toOrder, type OrderRow } from "./orders.server";
+import { expireUnpaid, ORDER_COLUMNS, toOrder, withTroubles, type OrderRow } from "./orders.server";
 import { paymentOf } from "./payment-of.server";
 
 /** Whose orders are read: a member by their id, or a guest by the private code kept in their browser. */
@@ -79,11 +79,16 @@ export async function readHistory(
     console.error("order_history failed", error);
     throw new Error("Could not load your orders");
   }
-  const groups: OrderGroup[] = (data ?? []).slice(0, HISTORY_PAGE_SIZE).map((row) => ({
+  const rows = (data ?? []).slice(0, HISTORY_PAGE_SIZE).map((row) => ({
+    ...row,
+    orders: (Array.isArray(row.orders) ? (row.orders as unknown as OrderRow[]) : []).map(toOrder),
+  }));
+  const known = await withTroubles(rows.flatMap(({ orders }) => orders));
+  const groups: OrderGroup[] = rows.map((row) => ({
     key: row.group_key,
     at: new Date(row.sort_at).getTime(),
     visit: toVisit(row.session),
-    orders: (Array.isArray(row.orders) ? (row.orders as unknown as OrderRow[]) : []).map(toOrder),
+    orders: row.orders.map((order) => known.find(({ id }) => id === order.id) ?? order),
   }));
   return { groups, more: (data?.length ?? 0) > HISTORY_PAGE_SIZE };
 }
@@ -192,7 +197,7 @@ export async function readOrderDetail(owner: Owner, orderId: string): Promise<Or
     throw new Error("Could not load the order");
   }
 
-  const orders = rows.map(toOrder);
+  const orders = await withTroubles(rows.map(toOrder));
   const last = orders[orders.length - 1];
   const atCounter = visit?.paid ? await paidAtCounter(first.data) : [];
   // What staff gave back has its own list, with every part of it, so it must not count twice.

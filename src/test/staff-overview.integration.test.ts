@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { readHandover } from "@/lib/handover.server";
 import { linkBill } from "@/lib/orders.server";
-import { PAST_STATUSES, type PastOrder, type Wanted } from "@/lib/staff";
+import { PAST_STATUSES, type Wanted } from "@/lib/staff";
 import { goesBy, toNumber } from "@/lib/staff-list";
 import {
   readBillOf,
@@ -268,7 +269,7 @@ describe.skipIf(!enabled)("the staff's overview", () => {
     let own: { id: string; code: string; table_no: string };
     /** By name. Their numbers are of a 30 February, so no real order ever has the same. */
     const made: Record<string, string> = {};
-    const named = (orders: PastOrder[] | undefined) =>
+    const named = (orders: { id: string }[] | undefined) =>
       orders?.map(({ id }) => Object.keys(made).find((name) => made[name] === id) ?? id);
     const look = async (over: Partial<Wanted> = {}, p = admin!, branch: string | null = past) => {
       const answer = await readPastOrders(p.id, branch, { ...all, ...over });
@@ -336,13 +337,12 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       });
     });
 
-    it("has what is over or with a rider, from tables and counter alike, by when that was", async () => {
-      const newest = ["withRider", "paid", "served", "failed", "refunded", "collected", "old"];
+    it("has what is over, from tables and counter alike, by when that was", async () => {
+      const newest = ["paid", "served", "failed", "refunded", "collected", "old"];
       expect(await look()).toMatchObject({ names: newest, more: false });
       expect((await look({ oldestFirst: true }))!.names).toEqual([...newest].reverse());
       const { orders } = (await look())!;
       expect(orders.map(({ status, tableNo, desk }) => [status, tableNo, desk!.payment])).toEqual([
-        ["on_the_way", null, "paid"],
         ["done", "TERRACE1", "offline"],
         ["done", "TERRACE1", "offline"],
         ["delivery_failed", null, "paid"],
@@ -352,7 +352,6 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       ]);
       // Only a table has a bill, and only what was paid there makes it a paid one.
       expect(orders.map(({ desk }) => desk!.billPaid)).toEqual([
-        null,
         true,
         false,
         null,
@@ -360,35 +359,45 @@ describe.skipIf(!enabled)("the staff's overview", () => {
         null,
         null,
       ]);
-      expect(Math.abs(orders[0]!.changedAt - (Date.now() - 5 * 60_000))).toBeLessThan(60_000);
+      expect(Math.abs(orders[0]!.changedAt - (Date.now() - 10 * 60_000))).toBeLessThan(60_000);
     });
 
     it("has nothing that is still to be done, and leaves nothing out", async () => {
       const open = (await openFor(admin!, past))!;
       expect(open).toHaveLength(2);
       expect(open.filter(({ status }) => PAST_STATUSES.includes(status))).toEqual([]);
+      // What a rider has is not over either, and the pickups and deliveries have it.
+      const away = (await readHandover(admin!.id, past))!.orders.filter(
+        ({ status }) => status === "on_the_way",
+      );
+      expect(named(away)).toEqual(["withRider"]);
       const statuses = must(await db().from("orders").select("status").eq("branch_id", past)).map(
         ({ status }) => status,
       );
-      const known = new Set<string>([...PAST_STATUSES, "awaiting_payment", "scheduled"]);
+      const known = new Set<string>([
+        ...PAST_STATUSES,
+        "awaiting_payment",
+        "scheduled",
+        "on_the_way",
+      ]);
       expect(statuses.filter((status) => !known.has(status))).toEqual([]);
     });
 
     it("comes a part at a time, across tables and counter", async () => {
       expect(await look({ limit: 3 })).toMatchObject({
-        names: ["withRider", "paid", "served"],
+        names: ["paid", "served", "failed"],
         more: true,
       });
       expect(await look({ limit: 3, oldestFirst: true })).toMatchObject({
         names: ["old", "collected", "refunded"],
         more: true,
       });
-      expect((await look({ limit: 7 }))!.more).toBe(false);
+      expect((await look({ limit: 6 }))!.more).toBe(false);
     });
 
     it("can be only one type", async () => {
       expect((await look({ show: "dinein" }))!.names).toEqual(["paid", "served"]);
-      expect((await look({ show: "delivery" }))!.names).toEqual(["withRider", "failed"]);
+      expect((await look({ show: "delivery" }))!.names).toEqual(["failed"]);
       expect((await look({ show: "pickup" }))!.names).toEqual(["refunded", "collected", "old"]);
     });
 
@@ -398,7 +407,7 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       ["pickup p052", ["collected"]],
       // The number of the day, a pickup number, or nothing but part of an order's own.
       ["52", ["refunded", "collected"]],
-      ["2502", ["withRider", "paid", "served", "failed", "refunded", "collected"]],
+      ["2502", ["paid", "served", "failed", "refunded", "collected"]],
       ["0230", ["old"]],
       ["table terrace1", ["paid", "served"]],
       ["race", ["paid", "served"]],
@@ -622,10 +631,19 @@ describe.skipIf(!enabled)("the staff's overview", () => {
       expect(paid.error).toBeNull();
       for (const status of ["preparing", "ready"])
         expect(await moveOrder(manager!.id, placed.id, status)).toBe("moved");
+      // Nobody collects what can still turn out not to be ready.
+      expect(await moveOrder(cashier!.id, placed.id, "done")).toBe("changed");
+      await vi.waitFor(
+        async () => {
+          const open = (await openFor(cashier!, here))!;
+          expect(open.find(({ id }) => id === placed.id)?.status).toBe("ready");
+        },
+        { timeout: 10_000, interval: 500 },
+      );
       const answers = await Promise.all(
         [cashier, manager, admin].map((p) => moveOrder(p!.id, placed.id, "done")),
       );
-      expect(answers).toEqual(["moved", "moved", "moved"]);
+      expect(answers.sort()).toEqual(["changed", "changed", "moved"]);
       expect(await statusOf(placed.id)).toBe("done");
       const earned = must(
         await db()

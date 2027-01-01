@@ -36,6 +36,7 @@ import {
   tableAccess,
   toBill,
   toOrder,
+  withTroubles,
 } from "./orders.server";
 import { isOnTeam } from "./staff-access.server";
 
@@ -116,7 +117,7 @@ export const getAccount = createServerFn({ method: "GET" })
       points: profile.data?.points ?? 0,
       membership,
       coupons: (coupons.data ?? []).map(toCoupon),
-      orders: (orders.data ?? []).map(toOrder),
+      orders: await withTroubles((orders.data ?? []).map(toOrder)),
       bills: (bills.data ?? []).map(toBill),
       addresses: (addresses.data ?? []).map(toSavedPlace),
       isStaff,

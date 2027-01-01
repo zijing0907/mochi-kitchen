@@ -49,7 +49,9 @@ export type KitchenOrder = {
   tableNo: string | null;
   round: number | null;
   note: string | null;
-  /** When it reached the café: paid for, or ordered at a table. */
+  /** It was made before, and did not reach its customer. */
+  again: boolean;
+  /** When it reached the café: paid for, ordered at a table, or sent back to be made again. */
   paidAt: number;
   /** When its time in the kitchen begins. For a booked pickup that is some minutes before its own time. */
   prepStartAt: number;

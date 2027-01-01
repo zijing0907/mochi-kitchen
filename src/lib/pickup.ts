@@ -16,6 +16,12 @@ export function rmSen(sen: number): string {
   return rm(sen / 100);
 }
 
+/** What the QR code of a pickup says. It only names the order: whether it can be collected is asked of the server. */
+export const pickupCode = (orderId: string): string => `MOCHI-PICKUP:${orderId}`;
+/** The order that a QR code names; null when it is no pickup code. */
+export const readPickupCode = (text: string): string | null =>
+  /^MOCHI-PICKUP:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(text.trim())?.[1] ?? null;
+
 export const MYT = "Asia/Kuala_Lumpur";
 
 /** Malaysia time is UTC+8 all year, so local clock arithmetic needs no time-zone database. */

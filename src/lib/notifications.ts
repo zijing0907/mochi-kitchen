@@ -30,6 +30,8 @@ export const EVENT_KEYS: Record<string, NotificationKey> = {
   pickup_ready: "nPickupReady", takeaway_ready: "nTakeawayReady", delivery_ready: "nDeliveryReady",
   pickup_done: "nPickupDone", pickup_reminder: "nPickupReminder",
   delivery_arrived: "nDeliveryArrived", delivery_done: "nDeliveryDone", delivery_failed: "nDeliveryFailed",
+  delivery_unreached: "nDeliveryUnreached", delivery_retry: "nDeliveryRetry", delivery_remade: "nDeliveryRemade",
+  delivery_held: "nDeliveryHeld", delivery_closed: "nDeliveryClosed",
   order_cancelled: "nCancelled", order_refunded: "nRefunded", refund_done: "nRefundDone", payment_expired: "nPaymentExpired",
   points_awarded: "nPointsAwarded", points_reversed: "nPointsReversed", points_expiring: "nPointsExpiring",
   tier_upgraded: "nTierUpgraded", tier_renewed: "nTierRenewed", tier_downgraded: "nTierDowngraded", tier_expiring: "nTierExpiring",
@@ -67,7 +69,9 @@ export function notificationTarget(n: Notification, currentSession: string | nul
   if (n.event_type.startsWith("delivery_") && n.event_type !== "delivery_done") return { to: "/delivery/$orderId", orderId: id };
   return { to: "/order/$orderId", orderId: id };
 }
-const TOAST_EVENTS = new Set(["pickup_ready", "takeaway_ready", "delivery_ready", "delivery_arrived", "delivery_done", "delivery_failed", "support_reply", "support_info_requested", "support_resolved"]);
+/** News that somebody has to do something about, or that ended badly. */
+export const BAD_NEWS = new Set(["delivery_failed", "delivery_unreached", "delivery_closed"]);
+const TOAST_EVENTS = new Set(["pickup_ready", "takeaway_ready", "delivery_ready", "delivery_arrived", "delivery_done", "delivery_failed", "delivery_unreached", "delivery_retry", "delivery_remade", "delivery_held", "delivery_closed", "support_reply", "support_info_requested", "support_resolved"]);
 export function shouldToast(n: Notification, after: number, serverNow: number, pathname: string): boolean {
   const at = Date.parse(n.at);
   if (!TOAST_EVENTS.has(n.event_type) || at <= after || serverNow - at > 60_000 || n.read_at !== null) return false;

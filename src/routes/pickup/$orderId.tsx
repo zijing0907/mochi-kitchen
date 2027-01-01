@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { MapPin, Navigation } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import kitchenArt from "@/assets/kitchen.webp";
 import { GetHelpLink } from "@/components/GetHelpLink";
@@ -8,6 +8,7 @@ import { LoadNote, StaleNote } from "@/components/LoadNote";
 import { CancelSheet, OrderLineList, OrderReview } from "@/components/OrderParts";
 import { PageHeader } from "@/components/PageHeader";
 import { PaymentSheet } from "@/components/PaymentSheet";
+import { PickupQr } from "@/components/PickupQr";
 import { ReorderSheet } from "@/components/ReorderSheet";
 import { useNow } from "@/hooks/use-now";
 import { useAuth } from "@/lib/auth";
@@ -274,8 +275,10 @@ function Details({ order }: { order: Order }) {
         )}
       </section>
 
-      {/* Collection code, for staff to scan later */}
-      {order.pickupNo && !cancelled && order.status !== "done" && <PickupQr order={order} />}
+      {/* Collection code, for staff to scan */}
+      {order.pickupNo && !cancelled && order.status !== "done" && (
+        <PickupQr orderId={order.id} number={order.pickupNo} />
+      )}
 
       {order.status === "done" && <OrderReview order={order} className="mx-4 mt-3 rounded-xl bg-card p-4 shadow-xs" />}
 
@@ -335,45 +338,5 @@ function Details({ order }: { order: Order }) {
         onClose={() => setAgain(false)}
       />
     </>
-  );
-}
-
-/** A QR code naming this order, so staff can check it at the counter once they have a scanner. */
-function PickupQr({ order }: { order: Order }) {
-  const { t } = useI18n();
-  const [src, setSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void import("qrcode")
-      .then((m) =>
-        ("default" in m ? (m.default as typeof m) : m).toDataURL(`MOCHI-PICKUP:${order.id}`, {
-          margin: 1,
-          width: 240,
-        }),
-      )
-      .then((image) => {
-        if (!cancelled) setSrc(image);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [order.id]);
-
-  return (
-    <section className="mx-4 mt-3 flex flex-col items-center rounded-xl bg-card p-4 text-center shadow-xs">
-      <h2 className="text-xs font-bold">{t("pickupQr")}</h2>
-      <div className="mt-2 h-32 w-32">
-        {src && (
-          <img
-            src={src}
-            alt={`${t("pickupQr")} ${order.pickupNo ?? ""}`}
-            data-testid="pickup-qr"
-            className="h-32 w-32 rounded-md border border-border"
-          />
-        )}
-      </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">{t("pickupQrHint")}</p>
-    </section>
   );
 }

@@ -28,7 +28,7 @@ import {
   type OrderGroup,
 } from "@/lib/order-history";
 import { useArrivalLabel, useCollectLabel, useOrderPlace, useStatusLabel } from "@/lib/order-label";
-import { inProgress, soldNo } from "@/lib/order-types";
+import { inProgress, isStuck, soldNo } from "@/lib/order-types";
 import { MYT, mytTime, rm } from "@/lib/pickup";
 import type { OrderLine } from "@/lib/pricing";
 import { HISTORY_KEY, useStore } from "@/lib/store";
@@ -555,7 +555,11 @@ function GroupCard({ group, onAgain }: { group: OrderGroup; onAgain: () => void 
             {order.delivery &&
               (closed
                 ? ` · ${formatAddress(order.delivery.address)}`
-                : ` · ${t("estimatedArrival")} ${arrivalLabel(order.delivery)}`)}
+                : !isStuck(order.delivery.trouble)
+                  ? ` · ${t("estimatedArrival")} ${arrivalLabel(order.delivery)}`
+                  : order.delivery.trouble.state === "hold" && order.delivery.trouble.until !== null
+                    ? ` · ${tn("keptUntil", mytTime(order.delivery.trouble.until))}`
+                    : "")}
           </span>
         </span>
       </div>

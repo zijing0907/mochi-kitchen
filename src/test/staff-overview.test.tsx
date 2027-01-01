@@ -20,6 +20,7 @@ import {
   ttdi,
   worksAs,
 } from "./app";
+import { makeFailed } from "./handover-data";
 import { ago, makeDelivery, makeOrder, makeRound, makeTable, sits, startOver } from "./staff-data";
 
 const STAFF = "/staff";
@@ -191,8 +192,8 @@ describe("the live orders", () => {
     await open(STAFF);
     expect(rows().map((row) => row.textContent)).toEqual([
       "Table A02Curry Chicken Rice+3 more3 min overduePreparingMark ready",
+      "Pickup P0522× Little Bear LatteUncollected 20 minReadyCollected",
       "Table A01Round 22× Little Bear Latte, Bear Butter CookiesWaiting 8 minNewStart preparing",
-      "Pickup P0522× Little Bear LatteUncollected 15 minReadyCollected",
       "Delivery #00482× Little Bear LatteWaiting 2 minNewStart preparing",
       "Table A022× Little Bear LatteReady 3 minReadyServed",
     ]);
@@ -305,20 +306,19 @@ describe("the next step", () => {
     expect(cards()[2]).toBe("Ready0");
   });
 
-  it("asks before a pickup is handed over for good", async () => {
+  it("asks before a pickup is handed over, and says who it is for", async () => {
     const order = makeOrder({ pickupNo: "P052", status: "ready", readyAt: ago(1) });
     setOrders(order);
-    movesOn(order, { status: "done", completedAt: Date.now() });
     await open(STAFF);
     fireEvent.click(buttonIn("P052")!);
     expect(question().getByRole("heading")).toHaveTextContent("Pickup P052 collected?");
     expect(question().getByText("Gina Guest")).toBeVisible();
     await answer("Not yet");
-    expect(fake.moveOrder).not.toHaveBeenCalled();
+    expect(fake.collectPickup).not.toHaveBeenCalled();
     fireEvent.click(buttonIn("P052")!);
     await answer("Confirm collection");
-    expect(fake.moveOrder).toHaveBeenCalledExactlyOnceWith({
-      data: { id: order.id, status: "done" },
+    expect(fake.collectPickup).toHaveBeenCalledExactlyOnceWith({
+      data: { orderId: order.id, scan: null, requestId: expect.any(String) },
     });
     expect(await screen.findByText("Pickup P052 collected")).toBeInTheDocument();
   });
@@ -347,10 +347,14 @@ describe("the next step", () => {
     expect(page.url()).toBe("/staff/orders?state=scheduled");
   });
 
-  it("is up to a rider once a delivery is ready", async () => {
-    setOrders(makeDelivery({ status: "ready", readyAt: ago(1) }));
-    await open(STAFF);
+  it("leads to the riders once a delivery is ready", async () => {
+    const order = makeDelivery({ status: "ready", readyAt: ago(1) });
+    setOrders(order);
+    const page = await open(STAFF);
     expect(buttonIn("Delivery")).toBeNull();
+    fireEvent.click(within(rowOf("Delivery")).getByRole("link", { name: /^Hand to rider/ }));
+    await settle();
+    expect(page.url()).toBe(`/staff/orders/handover?at=${order.id}`);
   });
 
   it("says when somebody else was faster, and shows where the order is now", async () => {
@@ -432,7 +436,7 @@ describe("what needs attention", () => {
       makeOrder({ pickupNo: "P052", status: "ready", readyAt: ago(20), collectAt: ago(19) }),
       makeOrder({ pickupNo: "P053", when: "scheduled", collectAt: ago(-4), since: ago(300) }),
       makeRound(a02, { status: "ready", readyAt: ago(7) }),
-      makeDelivery({ orderNo: "260615-0048", status: "ready", readyAt: ago(11) }),
+      makeDelivery({ orderNo: "260615-0048", status: "ready", readyAt: ago(31) }),
       makeRound(a02, { startedAt: ago(2) }),
     );
     await open(STAFF);
@@ -441,14 +445,41 @@ describe("what needs attention", () => {
     tap("Show all 6");
     expect(reasons()).toEqual([
       "Table A02: Overdue by 6 min",
+      "Delivery #0048: Waiting 31 min for a rider",
       "Table A01: Waiting 13 min",
-      "Pickup P052: Uncollected for 19 min",
+      "Pickup P052: Uncollected for 20 min",
       "Pickup P053: Booked for 12:04 PM, start now",
       "Table A02: Ready for 7 min, not served",
-      "Delivery #0048: Waiting 11 min for a rider",
     ]);
     tap("Show fewer");
     expect(reasons()).toHaveLength(3);
+  });
+
+  it("is also every delivery that did not arrive, where somebody can do something about it", async () => {
+    const unreached = makeFailed({}, { orderNo: "260615-0050" });
+    const unanswered = makeFailed({ customer: "no_answer" }, { orderNo: "260615-0051" });
+    const isBack = makeFailed(
+      { decision: "hold", rider: "back", options: [] },
+      { orderNo: "260615-0052" },
+    );
+    fake.handover = [unanswered, isBack, unreached];
+    await open(STAFF);
+    expect(reasons()).toEqual([
+      "Delivery #0050: The rider can't reach the customer",
+      "Delivery #0051: A manager needs to decide",
+      "Delivery #0052: Back from the rider, please confirm",
+    ]);
+    const leads = () =>
+      alerts()
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href"));
+    expect(leads()).toEqual(
+      [unreached, unanswered, isBack].map(({ id }) => `/staff/orders/handover?at=${id}`),
+    );
+    // A manager can decide right away.
+    worksAs(staffAt([klcc, "manager"]));
+    await open(STAFF);
+    expect(leads()[1]).toBe(`/staff/orders/${unanswered.id}/failed`);
   });
 
   it("opens the order it is about", async () => {
@@ -794,8 +825,8 @@ it("speaks Chinese too", async () => {
   expect(cards().slice(0, 3)).toEqual(["新订单1最久 8 分钟", "制作中11 单超时", "已备好11 单待取"]);
   expect(rows().map((row) => row.textContent)).toEqual([
     "A02 号桌2× 小熊拿铁超时 3 分钟制作中制作完成",
+    "自取 P0522× 小熊拿铁未取餐 20 分钟已备好已取餐",
     "A01 号桌第 2 轮2× 小熊拿铁等待 8 分钟新订单开始制作",
-    "自取 P0522× 小熊拿铁未取餐 15 分钟已备好已取餐",
   ]);
   expect(document.body.textContent).not.toMatch(/Table|Waiting|Ready|Start/);
 });

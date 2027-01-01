@@ -5,6 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { useDesk } from "@/lib/staff-desk";
 import { cn } from "@/lib/utils";
 
+import { HandoverNews } from "./HandoverNews";
 import { OrderDrawer } from "./OrderDrawer";
 import { OrderSound } from "./OrderSound";
 import { OrderSteps } from "./OrderSteps";
@@ -59,6 +60,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
     <UnsavedProvider>
       <OrderSound>
         <ReadyNews />
+        <HandoverNews />
         <OrderSteps>
           <Frame side={<SideMenu />} bar={<TopBar />}>
             {role ? children : <NoBranch />}

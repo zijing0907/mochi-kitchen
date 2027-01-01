@@ -19,6 +19,7 @@ import {
   CANCEL_REASONS,
   PAYMENT_STATUSES,
   STATUSES,
+  TROUBLES,
   type Bill,
   type CancelResult,
   type GuestBill,
@@ -29,6 +30,7 @@ import {
   type PickupDetails,
   type PlaceOrderResult,
   type TableCheck,
+  type Trouble,
 } from "./order-types";
 import { toMyMobile } from "./pickup";
 import { priceCart } from "./pricing";
@@ -144,7 +146,39 @@ function toDelivery(row: OrderRow): Order["delivery"] {
     rider:
       row.rider_name && row.rider_plate ? { name: row.rider_name, plate: row.rider_plate } : null,
     stageAt: new Date(row.status_changed_at).getTime(),
+    trouble: null,
   };
+}
+
+const troubleSchema = z.object({
+  state: z.enum(TROUBLES),
+  backAt: z.number().nullable(),
+  until: z.number().nullable(),
+  over: z.boolean(),
+  reason: textSchema.nullable(),
+}) satisfies z.ZodType<Trouble>;
+/**
+ * Adds to a customer's deliveries what became of those that did not reach them. Only this server may ask the database
+ * for that, so the orders have to be that customer's own already.
+ */
+export async function withTroubles(orders: Order[]): Promise<Order[]> {
+  const ids = orders.flatMap(({ id, delivery }) => (delivery ? [id] : []));
+  if (ids.length === 0) return orders;
+  const { data, error } = await supabaseAdmin
+    .from("orders")
+    .select("id, delivery_trouble")
+    .in("id", ids);
+  if (error) {
+    console.error("Reading what became of deliveries failed", error);
+    throw new Error("Could not load your orders");
+  }
+  const troubles = new Map(
+    data.map(({ id, delivery_trouble }) => [id, troubleSchema.safeParse(delivery_trouble).data]),
+  );
+  return orders.map(({ delivery, ...order }) => ({
+    ...order,
+    delivery: delivery && { ...delivery, trouble: troubles.get(order.id) ?? null },
+  }));
 }
 
 type BillRow = Pick<
@@ -475,12 +509,14 @@ export async function guestData(token: string): Promise<GuestData> {
       .order("id")
       .limit(5),
   ]);
-  const failed = orders.error ?? bills.error;
-  if (failed) {
-    console.error("guestData failed", failed);
+  if (orders.error || bills.error) {
+    console.error("guestData failed", orders.error ?? bills.error);
     throw new Error("Could not load your orders");
   }
-  return { orders: (orders.data ?? []).map(toOrder), bills: (bills.data ?? []).map(toBill) };
+  return {
+    orders: await withTroubles(orders.data.map(toOrder)),
+    bills: bills.data.map(toBill),
+  };
 }
 
 /**

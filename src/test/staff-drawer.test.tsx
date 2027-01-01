@@ -52,7 +52,7 @@ const atCounter = (id: string, tableNo = "A01") => {
 const row = (name: string) =>
   screen.getAllByTestId("live-order").find((one) => one.textContent.includes(name))!;
 const openFrom = async (name: string) => {
-  const link = within(row(name)).getByRole("link");
+  const link = within(row(name)).getAllByRole("link")[0]!;
   link.focus();
   fireEvent.click(link);
   await settle();
@@ -280,15 +280,17 @@ describe("a pickup", () => {
     setOrders(order);
     const page = await open(STAFF);
     await openFrom("P052");
+    fake.collectPickup.mockResolvedValue({ result: "not_ready" });
     await press("Confirm collection");
     await answer("Not yet");
-    expect(fake.moveOrder).not.toHaveBeenCalled();
+    expect(fake.collectPickup).not.toHaveBeenCalled();
     expect(drawer()).toBeVisible();
     await press("Confirm collection");
     await answer("Confirm collection");
-    expect(fake.moveOrder).toHaveBeenCalledExactlyOnceWith({
-      data: { id: order.id, status: "done" },
+    expect(fake.collectPickup).toHaveBeenCalledExactlyOnceWith({
+      data: { orderId: order.id, scan: null, requestId: expect.any(String) },
     });
+    expect(fake.moveOrder).not.toHaveBeenCalled();
     expect(page.url()).toMatch(/order=/);
   });
 
@@ -409,30 +411,27 @@ describe("the money of an order", () => {
   });
 });
 
-it("a delivery says where it goes and who takes it, and leaves the handing over to the rider", async () => {
+it("a delivery says where it goes and who takes it, and leads to where its rider gets it", async () => {
   const delivery = makeDelivery({
     status: "ready",
-    readyAt: ago(12),
+    readyAt: ago(16),
     lines: [latte],
     rider: { name: "Azlan", plate: "WXY 1234" },
     money: { ...money, subtotal: 28, deliveryFee: 4, total: 32, method: "card" },
   });
   delivery.desk = { ...delivery.desk!, address: home, pref: "door" };
   setOrders(delivery);
-  await open(STAFF);
+  const page = await open(STAFF);
   await openFrom("Delivery");
   const text = drawer()!.textContent;
   expect(text).toMatch(/1-1, Bear Tower, Jalan Ampang, 50088 Kuala Lumpur/);
   expect(text).toMatch(/Azlan.*WXY 1234/);
   expect(text).toMatch(/SubtotalRM 28\.00Delivery feeRM 4\.00TotalRM 32\.00/);
-  expect(inside().getByTestId("order-pace")).toHaveTextContent("No rider 12 min");
-  expect(inside().getByText("Waiting for a rider to take it.")).toBeVisible();
-  // No button that would do nothing.
-  expect(
-    inside()
-      .queryAllByRole("button")
-      .map((one) => one.getAttribute("aria-label")),
-  ).toEqual(["More actions", "Close"]);
+  expect(inside().getByTestId("order-pace")).toHaveTextContent("No rider 16 min");
+  fireEvent.click(inside().getByRole("link", { name: "Hand to rider" }));
+  await settle();
+  expect(page.url()).toBe(`/staff/orders/handover?at=${delivery.id}`);
+  expect(fake.moveOrder).not.toHaveBeenCalled();
 });
 
 describe("taking items off a round", () => {

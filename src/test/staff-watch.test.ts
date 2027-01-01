@@ -89,7 +89,8 @@ describe("how an order is doing", () => {
     ["a round to bring to the table", () => makeRound(table, ready(4)), "ready", 4, "calm"],
     ["one getting cold", () => makeRound(table, ready(5)), "unserved", 5, "warn"],
     ["a delivery for the rider", () => makeDelivery(ready(9)), "ready", 9, "calm"],
-    ["one no rider took", () => makeDelivery(ready(10)), "undispatched", 10, "warn"],
+    ["one no rider took", () => makeDelivery(ready(15)), "undispatched", 15, "warn"],
+    ["one without a rider for long", () => makeDelivery(ready(30)), "undispatched", 30, "urgent"],
     [
       "a pickup nobody came for",
       () => makeOrder({ ...ready(15), collectAt: ago(20) }),
@@ -97,14 +98,18 @@ describe("how an order is doing", () => {
       15,
       "warn",
     ],
-    // Ready long before the time they were told, so nobody is late.
+    ["one to call about", () => makeOrder(ready(30)), "uncollected", 30, "urgent"],
+    // What customers are told is only about when it is ready, unless they booked a time.
     [
-      "a pickup made early",
-      () => makeOrder({ ...ready(30), collectAt: ago(14) }),
-      "ready",
-      30,
-      "calm",
+      "one made early",
+      () => makeOrder({ ...ready(16), collectAt: ago(1) }),
+      "uncollected",
+      16,
+      "warn",
     ],
+    ["a booked one made early", () => booked(-14, ready(50)), "ready", 50, "calm"],
+    ["one they are late for", () => booked(-15, ready(50)), "uncollected", 15, "warn"],
+    ["takeaway nobody comes for", () => makeTakeaway(ready(50)), "uncollected", 50, "warn"],
 
     // It comes to the kitchen 15 minutes before its time.
     ["a booked order", () => booked(16), "later", 0, "calm"],
@@ -157,12 +162,25 @@ describe("how an order is doing", () => {
   it("leaves what is ready to the desk", () => {
     for (const order of [
       makeRound(table, ready(40)),
-      makeOrder({ ...ready(40), collectAt: ago(40) }),
+      makeOrder(ready(40)),
       makeDelivery(ready(40)),
     ]) {
-      expect(paceFor(order, true).tone).toBe("warn");
+      expect(paceFor(order, true).tone).not.toBe("calm");
       expect(paceFor(order, false)).toMatchObject({ stage: "ready", tone: "calm" });
     }
+  });
+
+  it("waits for customers and riders as long as the café says", () => {
+    const limits = { ...USUAL_LIMITS, handover: { warn: 4, late: 9 } };
+    const tone = (order: OrderDetails) => paceOf(asOpen(order), limits, true, Date.now()).tone;
+    for (const make of [makeOrder, makeDelivery])
+      expect([3, 4, 8, 9].map((minutes) => tone(make(ready(minutes))))).toEqual([
+        "calm",
+        "warn",
+        "warn",
+        "urgent",
+      ]);
+    expect(tone(makeTakeaway(ready(14)))).toBe("calm");
   });
 
   it("does not count a clock that is ahead as time gone by", () => {

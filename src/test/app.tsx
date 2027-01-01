@@ -6,6 +6,7 @@ import type { CounterInfo, CounterMember, HeldOrder, HeldOrders } from "@/lib/co
 import type { CounterPayment, OpenBills, OpenTable, PaymentAction } from "@/lib/counter-pay";
 import type { DeliveryPlace, DeliveryRules } from "@/lib/delivery";
 import { showDesk } from "@/lib/desk-shown";
+import type { HandoverBoard, HandoverOrder, HandResult } from "@/lib/handover";
 import type {
   DeviceCheck,
   DeviceEvent,
@@ -44,6 +45,8 @@ import type { TicketDetail, TicketList, TicketSummary } from "@/lib/support";
 import { getRouter } from "@/router";
 import { routeTree } from "@/routeTree.gen";
 import { Route as rootRoute } from "@/routes/__root";
+
+import { makeStep } from "./handover-data";
 
 // The whole app runs in these tests: the real pages, tab bar, sheets, sign-in and store. Only what a
 // test run has no access to is a stand-in: the server, the sign-in service, the live connection, the
@@ -117,6 +120,18 @@ const { fake, ask, whoWorks, NoMap } = vi.hoisted(() => {
     customerBills: new Map<string, unknown>(),
     team: null as unknown,
     moveOrder: vi.fn(),
+    /** Pickups and deliveries of which only their own page knows everything. The rest there are from `staffOrders`. */
+    handover: [] as unknown[],
+    findPickup: vi.fn(),
+    collectPickup: vi.fn(),
+    giveToRider: vi.fn(),
+    undoHandover: vi.fn(),
+    noteCall: vi.fn(),
+    newRider: vi.fn(),
+    noteAnswer: vi.fn(),
+    approveDecision: vi.fn(),
+    decide: vi.fn(),
+    confirmBack: vi.fn(),
     inviteStaff: vi.fn(),
     cancelInvite: vi.fn(),
     saveStaff: vi.fn(),
@@ -493,6 +508,62 @@ vi.mock("@/lib/refund.functions", async () => {
     askForRefund: fake.askRefund,
     approveOneRefund: fake.approveRefund,
     doWithRefund: fake.actOnRefund,
+  };
+});
+vi.mock("@/lib/handover.functions", async () => {
+  const { isOpen, roleAt, roleCan } = await import("@/lib/staff");
+  const { asHandover } = await import("./handover-data");
+  const may = (branchId: string | null) => {
+    const me = whoWorks();
+    return !!me && roleCan(roleAt(me, branchId), "orders");
+  };
+  const all = (): HandoverOrder[] => {
+    const own = fake.handover as HandoverOrder[];
+    const others = (fake.staffOrders as OrderDetails[]).filter(
+      ({ id, mode }) =>
+        (mode === "pickup" || mode === "delivery") && !own.some((order) => order.id === id),
+    );
+    return [...own, ...others.map(asHandover)];
+  };
+  const board = (orders: HandoverOrder[]): HandoverBoard => ({
+    at: Date.now() + fake.clockAhead,
+    limits: { warn: 15, late: 30 },
+    holdMinutes: 60,
+    orders,
+  });
+  const isOut = ({ status }: HandoverOrder) =>
+    ["picked_up", "on_the_way", "arrived"].includes(status);
+  return {
+    getHandover: ask(
+      "handover",
+      ({ data: { branchId } }: { data: { branchId: string | null } }): HandoverBoard | null =>
+        may(branchId)
+          ? board(
+              all().filter(
+                (order) =>
+                  (branchId === null || order.branchId === branchId) &&
+                  (isOpen(order as Pick<OpenOrder, "status">) || isOut(order)),
+              ),
+            )
+          : null,
+    ),
+    getHandoverOrder: ask(
+      "handoverOrder",
+      ({ data: { orderId } }: { data: { orderId: string } }): HandoverBoard | null => {
+        const order = all().find(({ id }) => id === orderId);
+        return order && may(order.branchId) ? board([order]) : null;
+      },
+    ),
+    findOnePickup: fake.findPickup,
+    collectPickup: fake.collectPickup,
+    giveToRider: fake.giveToRider,
+    undoHandover: fake.undoHandover,
+    noteCustomerCall: fake.noteCall,
+    askForNewRider: fake.newRider,
+    noteCustomerAnswer: fake.noteAnswer,
+    approveOneDecision: fake.approveDecision,
+    decideUndelivered: fake.decide,
+    confirmOrderBack: fake.confirmBack,
   };
 });
 vi.mock("@/lib/kitchen.functions", async () => {
@@ -1070,6 +1141,21 @@ beforeEach(() => {
   fake.customerBills.clear();
   fake.team = { members: [], invites: [] } satisfies Team;
   fake.moveOrder.mockReset().mockResolvedValue("moved");
+  fake.handover = [];
+  fake.findPickup.mockReset().mockResolvedValue({ result: "none" });
+  const handed = (kind: "collected" | "handed") => async (): Promise<HandResult> => ({
+    result: "done",
+    step: makeStep(kind),
+  });
+  fake.collectPickup.mockReset().mockImplementation(handed("collected"));
+  fake.giveToRider.mockReset().mockImplementation(handed("handed"));
+  fake.undoHandover.mockReset().mockResolvedValue("undone");
+  fake.noteCall.mockReset().mockResolvedValue("noted");
+  fake.newRider.mockReset().mockResolvedValue({ result: "done" });
+  fake.noteAnswer.mockReset().mockResolvedValue({ result: "done" });
+  fake.approveDecision.mockReset();
+  fake.decide.mockReset().mockResolvedValue({ result: "done" });
+  fake.confirmBack.mockReset().mockResolvedValue("done");
   fake.inviteStaff.mockReset().mockResolvedValue("invited");
   fake.cancelInvite.mockReset().mockResolvedValue("cancelled");
   fake.saveStaff.mockReset().mockResolvedValue("saved");

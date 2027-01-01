@@ -227,6 +227,9 @@ export type Database = {
           device_lock_minutes: number
           device_unused_days: number
           dining_access_minutes: number
+          handover_late_minutes: number
+          handover_warn_minutes: number
+          hold_minutes: number
           id: boolean
           staff_invite_days: number
           support_reopen_days: number
@@ -237,6 +240,9 @@ export type Database = {
           device_lock_minutes?: number
           device_unused_days?: number
           dining_access_minutes?: number
+          handover_late_minutes?: number
+          handover_warn_minutes?: number
+          hold_minutes?: number
           id?: boolean
           staff_invite_days?: number
           support_reopen_days?: number
@@ -246,6 +252,9 @@ export type Database = {
           device_lock_minutes?: number
           device_unused_days?: number
           dining_access_minutes?: number
+          handover_late_minutes?: number
+          handover_warn_minutes?: number
+          hold_minutes?: number
           id?: boolean
           staff_invite_days?: number
           support_reopen_days?: number
@@ -566,6 +575,98 @@ export type Database = {
         }
         Relationships: []
       }
+      delivery_failures: {
+        Row: {
+          asked_at: string | null
+          asked_name: string | null
+          back_at: string | null
+          customer: string
+          customer_at: string | null
+          decided_at: string | null
+          decided_by: string | null
+          decided_name: string | null
+          decided_role: string | null
+          decision: string | null
+          ended_at: string | null
+          hold_until: string | null
+          id: string
+          meeting_note: string | null
+          order_id: string
+          reason: string | null
+          reason_note: string | null
+          reported_at: string
+          returned_at: string | null
+          returned_by: string | null
+          rider: string
+          rider_calls: number
+          rider_name: string | null
+          rider_since: string
+          staff_calls: number
+        }
+        Insert: {
+          asked_at?: string | null
+          asked_name?: string | null
+          back_at?: string | null
+          customer?: string
+          customer_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_name?: string | null
+          decided_role?: string | null
+          decision?: string | null
+          ended_at?: string | null
+          hold_until?: string | null
+          id?: string
+          meeting_note?: string | null
+          order_id: string
+          reason?: string | null
+          reason_note?: string | null
+          reported_at?: string
+          returned_at?: string | null
+          returned_by?: string | null
+          rider?: string
+          rider_calls?: number
+          rider_name?: string | null
+          rider_since?: string
+          staff_calls?: number
+        }
+        Update: {
+          asked_at?: string | null
+          asked_name?: string | null
+          back_at?: string | null
+          customer?: string
+          customer_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_name?: string | null
+          decided_role?: string | null
+          decision?: string | null
+          ended_at?: string | null
+          hold_until?: string | null
+          id?: string
+          meeting_note?: string | null
+          order_id?: string
+          reason?: string | null
+          reason_note?: string | null
+          reported_at?: string
+          returned_at?: string | null
+          returned_by?: string | null
+          rider?: string
+          rider_calls?: number
+          rider_name?: string | null
+          rider_since?: string
+          staff_calls?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_failures_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       delivery_fee_tiers: {
         Row: {
           fee: number
@@ -777,6 +878,66 @@ export type Database = {
           window_seconds?: number
         }
         Relationships: []
+      }
+      handover_steps: {
+        Row: {
+          actor_id: string
+          actor_name: string
+          actor_role: string | null
+          at: string
+          details: Json
+          device_id: string | null
+          device_name: string | null
+          ended_at: string | null
+          id: string
+          kind: string
+          order_id: string
+          state: string
+        }
+        Insert: {
+          actor_id: string
+          actor_name: string
+          actor_role?: string | null
+          at?: string
+          details?: Json
+          device_id?: string | null
+          device_name?: string | null
+          ended_at?: string | null
+          id: string
+          kind: string
+          order_id: string
+          state?: string
+        }
+        Update: {
+          actor_id?: string
+          actor_name?: string
+          actor_role?: string | null
+          at?: string
+          details?: Json
+          device_id?: string | null
+          device_name?: string | null
+          ended_at?: string | null
+          id?: string
+          kind?: string
+          order_id?: string
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "handover_steps_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "staff_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "handover_steps_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       held_orders: {
         Row: {
@@ -1144,6 +1305,69 @@ export type Database = {
         }
         Relationships: []
       }
+      order_events: {
+        Row: {
+          actor_id: string | null
+          actor_name: string | null
+          actor_role: string | null
+          at: string
+          details: Json
+          device_id: string | null
+          device_name: string | null
+          from_status: string | null
+          id: number
+          kind: string
+          order_id: string
+          request_id: string | null
+          to_status: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          actor_name?: string | null
+          actor_role?: string | null
+          at?: string
+          details?: Json
+          device_id?: string | null
+          device_name?: string | null
+          from_status?: string | null
+          id?: never
+          kind: string
+          order_id: string
+          request_id?: string | null
+          to_status?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          actor_name?: string | null
+          actor_role?: string | null
+          at?: string
+          details?: Json
+          device_id?: string | null
+          device_name?: string | null
+          from_status?: string | null
+          id?: never
+          kind?: string
+          order_id?: string
+          request_id?: string | null
+          to_status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_events_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "staff_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_payments: {
         Row: {
           amount: number
@@ -1203,6 +1427,7 @@ export type Database = {
           ended_at: string | null
           ended_by: string | null
           ended_name: string | null
+          failure_id: string | null
           fee_sen: number
           gross_sen: number
           id: string
@@ -1239,6 +1464,7 @@ export type Database = {
           ended_at?: string | null
           ended_by?: string | null
           ended_name?: string | null
+          failure_id?: string | null
           fee_sen?: number
           gross_sen: number
           id?: string
@@ -1274,6 +1500,7 @@ export type Database = {
           ended_at?: string | null
           ended_by?: string | null
           ended_name?: string | null
+          failure_id?: string | null
           fee_sen?: number
           gross_sen?: number
           id?: string
@@ -1365,6 +1592,7 @@ export type Database = {
           ready_at: string | null
           refunded_at: string | null
           refunded_sen: number
+          remade_at: string | null
           remarks: string | null
           request_id: string | null
           review_comment: string | null
@@ -1380,13 +1608,20 @@ export type Database = {
           total: number
           travel_minutes: number | null
           user_id: string | null
+          delivery_trouble: Json | null
           in_kitchen: boolean | null
+          leaving_at: string | null
           lines_made: string[] | null
           prep_start_at: string | null
           stations_left: string[] | null
         }
         ComputedFields:
-          "in_kitchen" | "lines_made" | "prep_start_at" | "stations_left"
+          | "delivery_trouble"
+          | "in_kitchen"
+          | "leaving_at"
+          | "lines_made"
+          | "prep_start_at"
+          | "stations_left"
         Insert: {
           branch_id?: string | null
           branch_snapshot?: Json | null
@@ -1434,6 +1669,7 @@ export type Database = {
           ready_at?: string | null
           refunded_at?: string | null
           refunded_sen?: number
+          remade_at?: string | null
           remarks?: string | null
           request_id?: string | null
           review_comment?: string | null
@@ -1497,6 +1733,7 @@ export type Database = {
           ready_at?: string | null
           refunded_at?: string | null
           refunded_sen?: number
+          remade_at?: string | null
           remarks?: string | null
           request_id?: string | null
           review_comment?: string | null
@@ -1870,6 +2107,93 @@ export type Database = {
           title_en?: string
           title_zh?: string
           valid_days?: number
+        }
+        Relationships: []
+      }
+      rider_assignments: {
+        Row: {
+          arrived_at: string | null
+          assigned_at: string
+          door_at: string | null
+          due_at: string | null
+          end_reason: string | null
+          ended_at: string | null
+          ended_by: string | null
+          handed_at: string | null
+          id: string
+          order_id: string
+          rider_id: string | null
+          rider_name: string
+          rider_plate: string
+          seen_by: string | null
+        }
+        Insert: {
+          arrived_at?: string | null
+          assigned_at?: string
+          door_at?: string | null
+          due_at?: string | null
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          handed_at?: string | null
+          id?: string
+          order_id: string
+          rider_id?: string | null
+          rider_name: string
+          rider_plate: string
+          seen_by?: string | null
+        }
+        Update: {
+          arrived_at?: string | null
+          assigned_at?: string
+          door_at?: string | null
+          due_at?: string | null
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          handed_at?: string | null
+          id?: string
+          order_id?: string
+          rider_id?: string | null
+          rider_name?: string
+          rider_plate?: string
+          seen_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rider_assignments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rider_assignments_rider_id_fkey"
+            columns: ["rider_id"]
+            isOneToOne: false
+            referencedRelation: "riders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      riders: {
+        Row: {
+          active: boolean
+          id: string
+          name: string
+          plate: string
+        }
+        Insert: {
+          active?: boolean
+          id?: string
+          name: string
+          plate: string
+        }
+        Update: {
+          active?: boolean
+          id?: string
+          name?: string
+          plate?: string
         }
         Relationships: []
       }
@@ -2638,6 +2962,10 @@ export type Database = {
         Args: { p_branch_id: string }
         Returns: undefined
       }
+      advance_delivery: {
+        Args: { p_force?: boolean; p_order_id: string }
+        Returns: number
+      }
       advance_delivery_orders: {
         Args: {
           p_force_order_id: string
@@ -2645,6 +2973,15 @@ export type Database = {
           p_user_id: string
         }
         Returns: number
+      }
+      approve_decision: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_failure_id: string
+          p_pin: string
+        }
+        Returns: Json
       }
       approve_refund: {
         Args: {
@@ -2767,6 +3104,16 @@ export type Database = {
         Args: { p_action: string; p_lost?: boolean; p_user_id: string }
         Returns: undefined
       }
+      collect_order: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_order_id: string
+          p_request_id: string
+          p_scan: string
+        }
+        Returns: Json
+      }
       complete_refund: {
         Args: { p_actor: string; p_refund_id: string }
         Returns: undefined
@@ -2774,6 +3121,15 @@ export type Database = {
       confirm_dining_payment: {
         Args: { p_session_id: string }
         Returns: boolean
+      }
+      confirm_return: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_failure_id: string
+          p_request_id: string
+        }
+        Returns: string
       }
       count_wrong_pin: { Args: { p_device_id: string }; Returns: number }
       counter_coupon_off: {
@@ -2811,6 +3167,30 @@ export type Database = {
         Returns: Record<string, unknown>
       }
       coupon_words: { Args: { p_coupon_id: string }; Returns: Json }
+      decide_failure: {
+        Args: {
+          p_actor: string
+          p_approval: string
+          p_choice: string
+          p_desk?: string
+          p_expected_sen: number
+          p_failure_id: string
+          p_note: string
+          p_pin: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      demo_delivery: {
+        Args: {
+          p_guest_token: string
+          p_order_id: string
+          p_user_id: string
+          p_what: string
+        }
+        Returns: boolean
+      }
       desk_may_place: {
         Args: {
           p_actor: string
@@ -2882,6 +3262,17 @@ export type Database = {
         Args: { p_guest_token: string; p_user_id: string }
         Returns: number
       }
+      find_pickup: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_number: string
+          p_order_id: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
       finish_erasure: {
         Args: {
           p_files_done: boolean
@@ -2902,6 +3293,25 @@ export type Database = {
         Returns: boolean
       }
       guest_orders_topic: { Args: { p_token: string }; Returns: string }
+      hand_to_rider: {
+        Args: {
+          p_actor: string
+          p_assignment_id: string
+          p_desk?: string
+          p_here: boolean
+          p_order_id: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      handover_board: {
+        Args: { p_actor: string; p_branch_id: string; p_desk?: string }
+        Returns: Json
+      }
+      handover_order: {
+        Args: { p_actor: string; p_desk?: string; p_order_id: string }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -3068,6 +3478,26 @@ export type Database = {
       my_staff_access: { Args: Record<PropertyKey, never>; Returns: Json }
       new_member_code: { Args: Record<PropertyKey, never>; Returns: string }
       next_order_no: { Args: { p_at?: string }; Returns: string }
+      note_call: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_order_id: string
+          p_request_id: string
+        }
+        Returns: string
+      }
+      note_customer: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_failure_id: string
+          p_note: string
+          p_request_id: string
+          p_what: string
+        }
+        Returns: Json
+      }
       note_device: {
         Args: {
           p_action: string
@@ -3518,6 +3948,17 @@ export type Database = {
         }
         Returns: string
       }
+      replace_rider: {
+        Args: {
+          p_actor: string
+          p_assignment_id: string
+          p_desk?: string
+          p_order_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
       retire_unused_devices: {
         Args: { p_branch_id: string }
         Returns: undefined
@@ -3925,6 +4366,10 @@ export type Database = {
           >
         }
         Returns: undefined
+      }
+      undo_handover: {
+        Args: { p_actor: string; p_desk?: string; p_step_id: string }
+        Returns: string
       }
       unsold_at: { Args: { p_branch_id: string; p_lines: Json }; Returns: Json }
       update_member_profile: {
