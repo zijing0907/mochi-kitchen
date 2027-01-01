@@ -1,5 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OrderDetails } from "@/lib/staff";
 
@@ -16,32 +16,11 @@ import {
   ttdi,
   worksAs,
 } from "./app";
+import { sounds, withSpeaker } from "./speaker";
 import { ago, makeDelivery, makeOrder, makeRound, makeTable, startOver } from "./staff-data";
 
-/** This browser has no loudspeaker, so here is one that counts. */
-class Speaker {
-  static all: Speaker[] = [];
-  static notes = 0;
-  state = "suspended";
-  currentTime = 0;
-  destination = {};
-  constructor() {
-    Speaker.all.push(this);
-  }
-  async resume() {
-    this.state = "running";
-  }
-  createOscillator() {
-    const start = () => void Speaker.notes++;
-    return { type: "", frequency: { value: 0 }, connect: (to: object) => to, start, stop() {} };
-  }
-  createGain() {
-    const gain = { setValueAtTime() {}, exponentialRampToValueAtTime() {} };
-    return { gain, connect: (to: object) => to };
-  }
-}
-/** One sound is two notes. */
-const heard = () => Speaker.notes / 2;
+withSpeaker();
+const heard = () => sounds().length;
 const button = (name: string) => screen.queryByRole("button", { name });
 const comesIn = async (...orders: OrderDetails[]) => {
   fake.staffOrders = [...fake.staffOrders, ...orders];
@@ -62,14 +41,8 @@ const openAndTap = async (path = "/staff") => {
 const table = makeTable("A01");
 beforeEach(() => {
   startOver();
-  Object.assign(window, { AudioContext: Speaker });
-  Speaker.notes = 0;
-  for (const speaker of Speaker.all) speaker.state = "suspended";
   fake.branches = [klcc, ttdi];
   worksAs(staffAt([klcc, "cashier"], [ttdi, "cashier"]));
-});
-afterEach(() => {
-  Reflect.deleteProperty(window, "AudioContext");
 });
 
 it("offers no sound where the browser has none", async () => {
@@ -182,6 +155,77 @@ it("leaves it to one page when the device has several open", async () => {
   window.localStorage.setItem("mochi-staff-heard", order.id);
   await comesIn(order);
   expect(heard()).toBe(0);
+});
+
+describe("what the kitchen has finished", () => {
+  const part = (station: "drinks" | "hot", settled = true) => ({
+    station,
+    press: `${station} ${settled}`,
+    at: ago(0),
+    settled,
+  });
+  const becomes = async (order: OrderDetails, over: Partial<OrderDetails>) => {
+    fake.staffOrders = (fake.staffOrders as OrderDetails[]).map((one) =>
+      one.id === order.id ? { ...one, ...over } : one,
+    );
+    await ringBell();
+  };
+  const messages = () =>
+    [...document.querySelectorAll("[data-sonner-toast] [data-title]")].map(
+      (one) => one.textContent,
+    );
+
+  it("is told to the desk once, with a sound of its own", async () => {
+    const [round, pickup] = [
+      makeRound(table, { startedAt: ago(4) }),
+      makeOrder({ startedAt: ago(4), status: "preparing" }),
+    ];
+    fake.staffOrders = [round, pickup];
+    await openAndTap("/staff/orders");
+    // It can still be taken back, so nobody is told.
+    await becomes(round, { left: ["hot"], stations: [part("drinks", false)] });
+    await becomes(pickup, { left: ["hot"], stations: [part("drinks")] });
+    expect(messages()).toEqual([]);
+    expect(sounds()).toEqual([]);
+    await becomes(round, { stations: [part("drinks")] });
+    expect(messages()).toEqual(["Table A01 drinks ready"]);
+    expect(sounds()).toMatchObject([{ tune: "ready" }]);
+    await ringBell();
+    expect(sounds()).toHaveLength(1);
+    await becomes(pickup, { status: "ready", readyAt: ago(0), left: [] });
+    expect(messages()).toContain("Pickup P001 ready");
+    expect(sounds()).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "View order" })[0]!);
+    await settle();
+    expect(screen.getByRole("dialog", { name: "Order details" })).toHaveTextContent("P001");
+  });
+
+  it("is no news when the page is opened, and none for the kitchen itself", async () => {
+    const round = makeRound(table, {
+      startedAt: ago(4),
+      left: ["hot"],
+      stations: [part("drinks")],
+    });
+    fake.staffOrders = [round];
+    await openAndTap();
+    await ringBell();
+    expect(messages()).toEqual([]);
+    worksAs(staffAt([klcc, "kitchen"]));
+    await openAndTap();
+    await becomes(round, { left: [], stations: [part("drinks"), part("hot")] });
+    expect(messages()).toEqual([]);
+    expect(sounds()).toEqual([]);
+  });
+
+  it("is told without a sound where that is turned off", async () => {
+    const round = makeRound(table, { startedAt: ago(4) });
+    fake.staffOrders = [round];
+    await openAndTap();
+    tap("Sound on");
+    await becomes(round, { left: ["hot"], stations: [part("drinks")] });
+    expect(messages()).toEqual(["Table A01 drinks ready"]);
+    expect(sounds()).toEqual([]);
+  });
 });
 
 it("sounds for what came in while there was no connection", async () => {

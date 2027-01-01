@@ -12,7 +12,7 @@ export function OrderLink({
   return <Link {...props} to="." search={(now) => ({ ...now, order: id })} data-order={id} />;
 }
 
-/** The order whose details are open, if any, and how to close them. */
+/** The order whose details are open, if any, and how to open and close them. */
 export function useOpenDetails() {
   const { order: id } = useSearch({ from: "/_authenticated" });
   const navigate = useNavigate();
@@ -22,6 +22,10 @@ export function useOpenDetails() {
   useEffect(() => {
     closing.current = false;
   }, [id]);
+  const open = useCallback(
+    (order: string) => void navigate({ to: ".", search: (now) => ({ ...now, order }) }),
+    [navigate],
+  );
   const close = useCallback(() => {
     if (!id || closing.current) return;
     closing.current = true;
@@ -29,7 +33,7 @@ export function useOpenDetails() {
     // Opened straight from its address, so there is no page before it.
     else void navigate({ to: ".", search: ({ order: _, ...page }) => page, replace: true });
   }, [id, history, navigate]);
-  return { id, close };
+  return { id, open, close };
 }
 
 /** The way back from a page about one order: to where it was opened, or to the history with that order open. */

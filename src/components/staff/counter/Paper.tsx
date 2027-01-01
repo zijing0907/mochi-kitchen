@@ -4,6 +4,7 @@ import { useLineText } from "@/components/OrderParts";
 import type { Receipt } from "@/lib/counter-pay";
 import { useI18n, type Key } from "@/lib/i18n";
 import type { PaidWith } from "@/lib/menu";
+import { soldNo } from "@/lib/order-types";
 import { rm, rmSen } from "@/lib/pickup";
 import type { ReceiptInfo, RefundReceipt } from "@/lib/receipt";
 import { shortBranch, useClock, useModeLabel, useStamp } from "@/lib/staff-label";
@@ -30,6 +31,8 @@ export function Paper({
   const mode = isPaid ? paper.paid.bills[0]?.orders[0]?.mode : paper.refund.mode;
   const tableNo = isPaid ? paper.paid.bills[0]?.tableNo : paper.refund.tableNo;
   const kind = tableNo ? tn("table", tableNo) : mode ? modeLabel(mode) : "";
+  const sold = isPaid && !tableNo ? paper.paid.bills[0]?.orders[0] : null;
+  const called = sold && soldNo(sold);
   return (
     <article
       data-testid="paper"
@@ -43,6 +46,7 @@ export function Paper({
         <BearStamp />
         <p className="mt-1 text-[1.3rem] leading-tight font-black">{t("cafeName")}</p>
         <p>{fill("placeAndKind", { place: shortBranch(pick(branch.name)), kind })}</p>
+        {called && <p className="mt-1 text-[1.9rem] leading-none font-black">{called}</p>}
       </header>
       {!isPaid && <Mark>{t("refundMark")}</Mark>}
       {reprintAt !== null && <Mark>{tn("reprintMark", moment(reprintAt))}</Mark>}

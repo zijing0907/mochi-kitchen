@@ -1,5 +1,13 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { Banknote, LayoutGrid, ReceiptText, Tablet, Users, type LucideIcon } from "lucide-react";
+import {
+  Banknote,
+  ChefHat,
+  LayoutGrid,
+  ReceiptText,
+  Tablet,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { MochiBear } from "@/components/CafeBrand";
@@ -17,6 +25,7 @@ const PARTS: readonly {
 }[] = [
   { label: "overview", icon: LayoutGrid, needs: ["orders", "kitchen"], to: "/staff" },
   { label: "tabOrders", icon: ReceiptText, needs: ["orders", "kitchen"], to: "/staff/orders" },
+  { label: "kitchenPage", icon: ChefHat, needs: ["kitchen"], to: "/staff/kitchen" },
   { label: "cashier", icon: Banknote, needs: ["payments"], to: "/staff/cashier" },
   { label: "team", icon: Users, needs: ["team"], to: "/staff/team" },
   { label: "devices", icon: Tablet, needs: ["team"], to: "/staff/devices" },

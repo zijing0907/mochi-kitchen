@@ -63,7 +63,7 @@ describe("the receipt of a payment", () => {
   it("shows the paper with everything that was paid for", async () => {
     await open(RECEIPT);
     expect(paper()).toBe(
-      "Mochi's Little KitchenKLCC, Takeaway" +
+      "Mochi's Little KitchenKLCC, TakeawayT049" +
         "#260615-004915 Jun 2026, 12:00 PMCashier: Mei Lin" +
         "2×Little Bear Latte100% sugar · Single shotRM 44.00" +
         "1×Sea Salt Butter RollRM 12.001×Peach OolongLess ice · 70% sugar · No toppingRM 19.00" +

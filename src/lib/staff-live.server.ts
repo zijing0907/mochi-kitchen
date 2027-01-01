@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 import { billTotals } from "./dining";
+import { UNDO_MS, type Station } from "./kitchen";
 import { PAID_WITH } from "./menu";
 import { isBilled } from "./order-types";
 import { toOrder } from "./orders.server";
@@ -40,13 +41,17 @@ async function atOrders(actor: Actor, branchId: string | null): Promise<{ desk: 
 }
 
 const VISIT = "table_id, payment_status, orders(id, created_at)";
+const KITCHEN = "stations_left, lines_made, kitchen_stations(station, press_id, ready_at, settled)";
 const ANYWHERE =
-  `${STAFF_ORDER_COLUMNS}, dining_sessions(${VISIT}, cafe_tables(branch_id))` as const;
+  `${STAFF_ORDER_COLUMNS}, ${KITCHEN}, dining_sessions(${VISIT}, cafe_tables(branch_id))` as const;
 const AT_ITS_TABLES =
-  `${STAFF_ORDER_COLUMNS}, dining_sessions!inner(${VISIT}, cafe_tables!inner(branch_id))` as const;
+  `${STAFF_ORDER_COLUMNS}, ${KITCHEN}, dining_sessions!inner(${VISIT}, cafe_tables!inner(branch_id))` as const;
 
 type Round = { id: string; created_at: string };
 type Row = StaffOrderRow & {
+  stations_left: string[] | null;
+  lines_made: string[] | null;
+  kitchen_stations: { station: string; press_id: string; ready_at: string; settled: boolean }[];
   dining_sessions: {
     table_id: string;
     payment_status: string;
@@ -68,7 +73,32 @@ function toOpenOrder(row: Row, atDesk: boolean): OpenOrder {
     tableId: visit?.table_id ?? null,
     billId: row.dining_session_id,
     round: visit ? visit.orders.sort(byTime).findIndex(({ id }) => id === row.id) + 1 : null,
+    stations: row.kitchen_stations.map(({ station, press_id, ready_at, settled }) => ({
+      station: station as Station,
+      press: press_id,
+      at: Date.parse(ready_at),
+      settled,
+    })),
+    left: (row.stations_left ?? []) as Station[],
+    made: row.lines_made ?? [],
   };
+}
+
+/**
+ * Reads orders, and again when one of them was marked ready long enough ago: nobody can take that back any
+ * more, so from now on it counts. Nothing in the database does this by itself, see `settle_kitchen`.
+ */
+async function settled<T>(read: () => Promise<T>, rowsOf: (answer: T) => (Row | null)[]) {
+  const answer = await read();
+  const due = Date.now() - UNDO_MS;
+  const waits = rowsOf(answer).some((row) =>
+    row?.kitchen_stations.some((one) => !one.settled && Date.parse(one.ready_at) <= due),
+  );
+  if (!waits) return answer;
+  const { error } = await supabaseAdmin.rpc("settle_kitchen");
+  if (!error) return read();
+  console.error("settle_kitchen failed", error.message);
+  return answer;
 }
 
 /** Everything that matches: the database hands out no more than a page of it at a time. */
@@ -107,18 +137,38 @@ export async function openOrdersAt(branchId: string | null, atDesk: boolean): Pr
       .order("created_at")
       .order("id")
       .range(from, from + PAGE - 1);
-  const rows = branchId
-    ? await Promise.all([
-        all<Row>((from) => open(ANYWHERE, from).eq("branch_id", branchId)),
-        all<Row>((from) =>
-          open(AT_ITS_TABLES, from)
-            .is("branch_id", null)
-            .eq("dining_sessions.cafe_tables.branch_id", branchId),
-        ),
-      ])
-    : [await all<Row>((from) => open(ANYWHERE, from))];
-  const orders = rows.flat().map((row) => toOpenOrder(row, atDesk));
-  return { at: Date.now(), orders: orders.sort((a, b) => b.placedAt - a.placedAt) };
+  const read = async () => {
+    const rows = branchId
+      ? await Promise.all([
+          all<Row>((from) => open(ANYWHERE, from).eq("branch_id", branchId)),
+          all<Row>((from) =>
+            open(AT_ITS_TABLES, from)
+              .is("branch_id", null)
+              .eq("dining_sessions.cafe_tables.branch_id", branchId),
+          ),
+        ])
+      : [await all<Row>((from) => open(ANYWHERE, from))];
+    return rows.flat();
+  };
+  const [rows, limits] = await Promise.all([
+    settled(read, (answer) => answer),
+    readLimits(branchId),
+  ]);
+  const orders = rows.map((row) => toOpenOrder(row, atDesk));
+  return { at: Date.now(), orders: orders.sort((a, b) => b.placedAt - a.placedAt), limits };
+}
+
+/** How long an order may take at a branch, or (null) at each of them. */
+async function readLimits(branchId: string | null): Promise<OpenOrders["limits"]> {
+  const branches = supabaseAdmin.from("branches").select("id, warn_minutes, late_minutes");
+  const { data, error } = await (branchId ? branches.eq("id", branchId) : branches);
+  if (error) {
+    console.error("Reading the time limits failed", error);
+    throw new Error("Could not load orders");
+  }
+  return Object.fromEntries(
+    data.map(({ id, warn_minutes: warn, late_minutes: late }) => [id, { warn, late }]),
+  );
 }
 
 /** The same as `goesBy`: the order's own number, its pickup number or its table. */
@@ -128,6 +178,10 @@ const byNumber = (number: string) =>
     `order_no.like.*-*${number}*`,
     `pickup_no.like.*${number}*`,
     `table_no.like.*${number}*`,
+    // What the counter sold is called by the end of its own number, see `calledNo`.
+    ...(/^T\d+$/.test(number)
+      ? [`and(mode.eq.takeaway,order_no.like.*-*${number.slice(1)}*)`]
+      : []),
   ].join();
 
 /**
@@ -214,7 +268,12 @@ export async function readOrder(
   orderId: string,
 ): Promise<OrderDetails | null> {
   const role = await atOrders(actor, branchId);
-  const row = role && (await readRow(branchId, orderId));
+  const row =
+    role &&
+    (await settled(
+      () => readRow(branchId, orderId),
+      (found) => [found],
+    ));
   if (!row || (!role.desk && !isOpen(row))) return null;
   const order = toOrder(row);
   // A table's rounds do not say how their bill was paid.

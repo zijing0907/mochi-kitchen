@@ -3,6 +3,7 @@ import { useMemo } from "react";
 
 import { StaleNote } from "@/components/LoadNote";
 import { Attention } from "@/components/staff/Attention";
+import { LimitsButton } from "@/components/staff/LimitsButton";
 import { LiveOrders } from "@/components/staff/LiveOrders";
 import { NewOrderLink } from "@/components/staff/NewOrderLink";
 import { SoundButton } from "@/components/staff/OrderSound";
@@ -62,6 +63,7 @@ function OverviewPage() {
         })}
       >
         <div className="flex shrink-0 gap-2.5">
+          <LimitsButton small={onPhone} />
           <SoundButton small={onPhone} />
           <NewOrderLink />
         </div>

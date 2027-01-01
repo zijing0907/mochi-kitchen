@@ -42,6 +42,7 @@ import { Route as AuthenticatedStaffIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedStaffCashierRouteImport } from './routes/_authenticated/staff.cashier'
 import { Route as AuthenticatedStaffDeviceRouteImport } from './routes/_authenticated/staff.device'
 import { Route as AuthenticatedStaffDevicesRouteImport } from './routes/_authenticated/staff.devices'
+import { Route as AuthenticatedStaffKitchenRouteImport } from './routes/_authenticated/staff.kitchen'
 import { Route as AuthenticatedStaffOrdersRouteImport } from './routes/_authenticated/staff.orders'
 import { Route as AuthenticatedStaffTeamRouteImport } from './routes/_authenticated/staff.team'
 import { Route as AuthenticatedStaffCashierIndexRouteImport } from './routes/_authenticated/staff.cashier.index'
@@ -219,6 +220,12 @@ const AuthenticatedStaffDevicesRoute =
     path: '/staff/devices',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedStaffKitchenRoute =
+  AuthenticatedStaffKitchenRouteImport.update({
+    id: '/staff/kitchen',
+    path: '/staff/kitchen',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedStaffOrdersRoute =
   AuthenticatedStaffOrdersRouteImport.update({
     id: '/staff/orders',
@@ -305,6 +312,7 @@ export interface FileRoutesByFullPath {
   '/staff/cashier': typeof AuthenticatedStaffCashierRouteWithChildren
   '/staff/device': typeof AuthenticatedStaffDeviceRoute
   '/staff/devices': typeof AuthenticatedStaffDevicesRoute
+  '/staff/kitchen': typeof AuthenticatedStaffKitchenRoute
   '/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/staff/team': typeof AuthenticatedStaffTeamRoute
   '/staff/': typeof AuthenticatedStaffIndexRoute
@@ -347,6 +355,7 @@ export interface FileRoutesByTo {
   '/support': typeof SupportIndexRoute
   '/staff/device': typeof AuthenticatedStaffDeviceRoute
   '/staff/devices': typeof AuthenticatedStaffDevicesRoute
+  '/staff/kitchen': typeof AuthenticatedStaffKitchenRoute
   '/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/staff/team': typeof AuthenticatedStaffTeamRoute
   '/staff': typeof AuthenticatedStaffIndexRoute
@@ -392,6 +401,7 @@ export interface FileRoutesById {
   '/_authenticated/staff/cashier': typeof AuthenticatedStaffCashierRouteWithChildren
   '/_authenticated/staff/device': typeof AuthenticatedStaffDeviceRoute
   '/_authenticated/staff/devices': typeof AuthenticatedStaffDevicesRoute
+  '/_authenticated/staff/kitchen': typeof AuthenticatedStaffKitchenRoute
   '/_authenticated/staff/orders': typeof AuthenticatedStaffOrdersRoute
   '/_authenticated/staff/team': typeof AuthenticatedStaffTeamRoute
   '/_authenticated/staff/': typeof AuthenticatedStaffIndexRoute
@@ -437,6 +447,7 @@ export interface FileRouteTypes {
     | '/staff/cashier'
     | '/staff/device'
     | '/staff/devices'
+    | '/staff/kitchen'
     | '/staff/orders'
     | '/staff/team'
     | '/staff/'
@@ -479,6 +490,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/staff/device'
     | '/staff/devices'
+    | '/staff/kitchen'
     | '/staff/orders'
     | '/staff/team'
     | '/staff'
@@ -523,6 +535,7 @@ export interface FileRouteTypes {
     | '/_authenticated/staff/cashier'
     | '/_authenticated/staff/device'
     | '/_authenticated/staff/devices'
+    | '/_authenticated/staff/kitchen'
     | '/_authenticated/staff/orders'
     | '/_authenticated/staff/team'
     | '/_authenticated/staff/'
@@ -800,6 +813,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStaffDevicesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/staff/kitchen': {
+      id: '/_authenticated/staff/kitchen'
+      path: '/staff/kitchen'
+      fullPath: '/staff/kitchen'
+      preLoaderRoute: typeof AuthenticatedStaffKitchenRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/staff/orders': {
       id: '/_authenticated/staff/orders'
       path: '/staff/orders'
@@ -893,6 +913,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedStaffCashierRoute: typeof AuthenticatedStaffCashierRouteWithChildren
   AuthenticatedStaffDeviceRoute: typeof AuthenticatedStaffDeviceRoute
   AuthenticatedStaffDevicesRoute: typeof AuthenticatedStaffDevicesRoute
+  AuthenticatedStaffKitchenRoute: typeof AuthenticatedStaffKitchenRoute
   AuthenticatedStaffOrdersRoute: typeof AuthenticatedStaffOrdersRoute
   AuthenticatedStaffTeamRoute: typeof AuthenticatedStaffTeamRoute
   AuthenticatedStaffIndexRoute: typeof AuthenticatedStaffIndexRoute
@@ -904,6 +925,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedStaffCashierRoute: AuthenticatedStaffCashierRouteWithChildren,
   AuthenticatedStaffDeviceRoute: AuthenticatedStaffDeviceRoute,
   AuthenticatedStaffDevicesRoute: AuthenticatedStaffDevicesRoute,
+  AuthenticatedStaffKitchenRoute: AuthenticatedStaffKitchenRoute,
   AuthenticatedStaffOrdersRoute: AuthenticatedStaffOrdersRoute,
   AuthenticatedStaffTeamRoute: AuthenticatedStaffTeamRoute,
   AuthenticatedStaffIndexRoute: AuthenticatedStaffIndexRoute,

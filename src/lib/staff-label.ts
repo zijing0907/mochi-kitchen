@@ -2,6 +2,8 @@ import { useCallback } from "react";
 
 import { useI18n, type Key } from "./i18n";
 import type { Mode } from "./menu";
+import type { Station } from "./kitchen";
+import { calledNo } from "./order-types";
 import { mytDay, MYT } from "./pickup";
 import type { StaffOrder, StaffRole } from "./staff";
 import { useDesk } from "./staff-desk";
@@ -121,9 +123,24 @@ export function useModeLabel(): (mode: Mode) => string {
   return useCallback((mode) => t(MODES[mode]), [t]);
 }
 
+export const STATION_NAMES: Record<Station, Key> = {
+  drinks: "stationDrinks",
+  bakery: "stationBakery",
+  hot: "stationHot",
+};
+/** Stations in the middle of a sentence: "drinks, hot food". */
+export function useStations(): (stations: readonly Station[]) => string {
+  const { t, lang } = useI18n();
+  return useCallback(
+    (stations) =>
+      stations.map((one) => t(STATION_NAMES[one]).toLowerCase()).join(lang === "zh" ? "、" : ", "),
+    [t, lang],
+  );
+}
+
 type Named = Pick<StaffOrder, "mode" | "tableNo" | "pickupNo" | "orderNo" | "branchId">;
 /**
- * What an order is called at the branch: "Table A03", "Pickup P052" or "Delivery #0048". Among those of
+ * What an order is called at the branch: "Table A03", "Pickup P052", "Takeaway T012" or "Delivery #0048". Among those of
  * the whole café it also says at which branch, because each may have an A03 and a P052; `short` leaves
  * that out, for where it has a place of its own.
  */
@@ -136,7 +153,7 @@ export function useOrderName(short = false): (order: Named) => string {
     ({ mode, tableNo, pickupNo, orderNo, branchId }) => {
       const name = tableNo
         ? tn("table", tableNo)
-        : `${modeLabel(mode)} ${pickupNo ?? `#${orderNo.slice(orderNo.lastIndexOf("-") + 1)}`}`;
+        : `${modeLabel(mode)} ${calledNo({ mode, tableNo, pickupNo, orderNo })}`;
       return !short && here === null && branchId ? `${name} · ${branchLabel(branchId)}` : name;
     },
     [tn, modeLabel, branchLabel, here, short],

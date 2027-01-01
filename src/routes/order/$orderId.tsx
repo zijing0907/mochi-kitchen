@@ -28,7 +28,7 @@ import {
   type OrderDetail,
 } from "@/lib/order-history";
 import { useStatusLabel } from "@/lib/order-label";
-import { cancellable, inProgress, type Order } from "@/lib/order-types";
+import { cancellable, inProgress, soldNo, type Order } from "@/lib/order-types";
 import { MYT, rm, rmSen } from "@/lib/pickup";
 import { DETAIL_KEY, useStore } from "@/lib/store";
 
@@ -127,6 +127,7 @@ function Details({ detail }: { detail: OrderDetail }) {
   const totals = groupTotals(group);
   const working = orders.find((o) => inProgress(o.status)) ?? order;
   const online = order.mode === "pickup" || order.mode === "delivery";
+  const comesFor = order.pickupNo ?? soldNo(order);
   const awaiting = order.status === "awaiting_payment";
   const cancelled = order.status === "cancelled";
   const failed = order.status === "delivery_failed";
@@ -260,7 +261,7 @@ function Details({ detail }: { detail: OrderDetail }) {
           {order.cancelledAt !== null && row(t("cancelledAtLabel"), when(order.cancelledAt))}
           {order.cancelReason &&
             row(t("cancelReasonLabel"), t(`reason_${order.cancelReason}`), "detail-reason")}
-          {order.pickupNo && row(t("pickupNumber"), order.pickupNo)}
+          {comesFor && row(t("pickupNumber"), comesFor)}
           {order.collectAt !== null && row(t("pickupTime"), when(order.collectAt))}
           {order.paymentMethod && row(t("payMethod"), t(order.paymentMethod))}
           {order.customerName &&

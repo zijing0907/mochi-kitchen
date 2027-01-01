@@ -34,6 +34,23 @@ export function inProgress(status: Status): boolean {
     status !== "awaiting_payment"
   );
 }
+/** The number an order is called by at the branch: "A03", "P052", "T012" from the counter, or "#0048". */
+export function calledNo({
+  mode,
+  tableNo,
+  pickupNo,
+  orderNo,
+}: Pick<Order, "mode" | "tableNo" | "pickupNo" | "orderNo">): string {
+  const ofTheDay = orderNo.slice(orderNo.lastIndexOf("-") + 1);
+  return (
+    tableNo ??
+    pickupNo ??
+    (mode === "takeaway" ? `T${ofTheDay.replace(/^0(?=\d{3})/, "")}` : `#${ofTheDay}`)
+  );
+}
+/** The number of something that was sold at the counter to take away; null for any other order. */
+export const soldNo = ({ mode, orderNo }: Pick<Order, "mode" | "orderNo">): string | null =>
+  mode === "takeaway" ? calledNo({ mode, orderNo, tableNo: null, pickupNo: null }) : null;
 /** A pick-up or delivery order the customer may still cancel: nothing has been prepared yet. */
 export function cancellable(order: Pick<Order, "mode" | "status" | "payment">): boolean {
   // Orders paid outside the app (dine-in, older delivery orders) are not cancelled here.

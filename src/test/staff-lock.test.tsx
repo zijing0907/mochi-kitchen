@@ -262,7 +262,7 @@ describe("switching staff", () => {
     hasPin("926038", hana);
     await open("/staff/lock");
     await typePin("926038");
-    expect(parts()).toEqual(["Overview", "Orders", "Cashier", "Team", "Devices"]);
+    expect(parts()).toEqual(["Overview", "Orders", "Kitchen", "Cashier", "Team", "Devices"]);
     tap("Lock");
     await settle();
     await typePin(PIN);

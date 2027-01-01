@@ -33,16 +33,19 @@ export function ModeIcon({ mode, className }: { mode: Mode; className?: string }
 export function useLineText(): (line: Omit<OrderLine, "unitPrice">) => {
   name: string;
   options: string;
+  /** The same options, each by itself. */
+  parts: string[];
   image: string;
 } {
   const { t, pick } = useI18n();
   return useCallback(
     (line) => {
       const dish = allDishes.find((d) => d.id === line.dishId);
-      const options = line.options ?? (dish ? choiceNames(dish, line.choices) : []);
+      const parts = (line.options ?? (dish ? choiceNames(dish, line.choices) : [])).map(pick);
       return {
         name: line.name ? pick(line.name) : dish ? pick(dish.name) : t("itemArchived"),
-        options: options.map(pick).join(" · "),
+        options: parts.join(" · "),
+        parts,
         image: dish?.image ?? bearIcon,
       };
     },

@@ -13,6 +13,7 @@ import { useI18n } from "@/lib/i18n";
 import { useLoad } from "@/lib/load";
 import { PAID_WITH } from "@/lib/menu";
 import { countedOrders, groupTotals, receiptKind, type OrderDetail } from "@/lib/order-history";
+import { soldNo } from "@/lib/order-types";
 import { MYT, rm, rmSen } from "@/lib/pickup";
 import { DETAIL_KEY, useStore } from "@/lib/store";
 
@@ -117,6 +118,7 @@ function Receipt({
   // Online payments are simulated. What was paid for at the counter says whether it was.
   const demo = paid?.demo ?? !visit;
   const receiptNo = `R-${visit ? "V" : ""}${first.orderNo}`;
+  const comesFor = order.pickupNo ?? soldNo(order);
   const earned = points.filter((p) => p.type === "earn").reduce((sum, p) => sum + p.points, 0);
   const paidWith = PAID_WITH.find((one) => one === (order.paymentMethod ?? paid?.method));
   const method = paidWith ? t(paidWith) : visit ? t("payAtCounter") : "—";
@@ -199,7 +201,7 @@ function Receipt({
           {row(t("paidAtLabel"), when(paidAt))}
           {row(t("orderType"), t(order.mode))}
           {order.tableNo && row(t("tableNumber"), order.tableNo)}
-          {order.pickupNo && row(t("pickupNumber"), order.pickupNo)}
+          {comesFor && row(t("pickupNumber"), comesFor)}
           {order.delivery && row(t("deliverTo"), formatAddress(order.delivery.address))}
         </dl>
 

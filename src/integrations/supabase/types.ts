@@ -168,6 +168,7 @@ export type Database = {
           fictional: boolean
           id: string
           lat: number
+          late_minutes: number
           lng: number
           name_en: string
           name_zh: string
@@ -175,6 +176,7 @@ export type Database = {
           prep_minutes: number
           slot_capacity: number | null
           sort_order: number
+          warn_minutes: number
           branch_open_for_asap: boolean | null
         }
         ComputedFields: "branch_open_for_asap"
@@ -188,6 +190,7 @@ export type Database = {
           fictional?: boolean
           id?: string
           lat: number
+          late_minutes?: number
           lng: number
           name_en: string
           name_zh: string
@@ -195,6 +198,7 @@ export type Database = {
           prep_minutes: number
           slot_capacity?: number | null
           sort_order?: number
+          warn_minutes?: number
         }
         Update: {
           active?: boolean
@@ -206,6 +210,7 @@ export type Database = {
           fictional?: boolean
           id?: string
           lat?: number
+          late_minutes?: number
           lng?: number
           name_en?: string
           name_zh?: string
@@ -213,6 +218,7 @@ export type Database = {
           prep_minutes?: number
           slot_capacity?: number | null
           sort_order?: number
+          warn_minutes?: number
         }
         Relationships: []
       }
@@ -700,6 +706,22 @@ export type Database = {
           },
         ]
       }
+      dish_stations: {
+        Row: {
+          dish_id: string
+          station: string
+        }
+        ComputedFields: never
+        Insert: {
+          dish_id: string
+          station: string
+        }
+        Update: {
+          dish_id?: string
+          station?: string
+        }
+        Relationships: []
+      }
       guest_limit_hits: {
         Row: {
           action: string
@@ -831,6 +853,114 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kitchen_marks: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          crossed: boolean
+          line_key: string
+          order_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at: string
+          changed_by?: string | null
+          crossed: boolean
+          line_key: string
+          order_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          crossed?: boolean
+          line_key?: string
+          order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kitchen_marks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kitchen_notices: {
+        Row: {
+          at: string
+          id: number
+          items: Json | null
+          order_id: string
+          seen_at: string | null
+          seen_by: string | null
+          station: string
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          id?: never
+          items?: Json | null
+          order_id: string
+          seen_at?: string | null
+          seen_by?: string | null
+          station: string
+        }
+        Update: {
+          at?: string
+          id?: never
+          items?: Json | null
+          order_id?: string
+          seen_at?: string | null
+          seen_by?: string | null
+          station?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kitchen_notices_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kitchen_stations: {
+        Row: {
+          order_id: string
+          press_id: string
+          ready_at: string
+          ready_by: string | null
+          settled: boolean
+          station: string
+        }
+        ComputedFields: never
+        Insert: {
+          order_id: string
+          press_id: string
+          ready_at: string
+          ready_by?: string | null
+          settled?: boolean
+          station: string
+        }
+        Update: {
+          order_id?: string
+          press_id?: string
+          ready_at?: string
+          ready_by?: string | null
+          settled?: boolean
+          station?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kitchen_stations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
@@ -1250,8 +1380,13 @@ export type Database = {
           total: number
           travel_minutes: number | null
           user_id: string | null
+          in_kitchen: boolean | null
+          lines_made: string[] | null
+          prep_start_at: string | null
+          stations_left: string[] | null
         }
-        ComputedFields: never
+        ComputedFields:
+          "in_kitchen" | "lines_made" | "prep_start_at" | "stations_left"
         Insert: {
           branch_id?: string | null
           branch_snapshot?: Json | null
@@ -1890,6 +2025,7 @@ export type Database = {
           device_id: string
           ended_at: string | null
           id: string
+          kitchen: boolean
           started_at: string
           user_id: string
         }
@@ -1899,6 +2035,7 @@ export type Database = {
           device_id: string
           ended_at?: string | null
           id?: string
+          kitchen?: boolean
           started_at?: string
           user_id: string
         }
@@ -1907,6 +2044,7 @@ export type Database = {
           device_id?: string
           ended_at?: string | null
           id?: string
+          kitchen?: boolean
           started_at?: string
           user_id?: string
         }
@@ -2577,6 +2715,18 @@ export type Database = {
         }
         Returns: string
       }
+      cancel_round_items: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_items: Json
+          p_order_id: string
+          p_pin: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
       cancel_staff_invite: {
         Args: { p_actor: string; p_invite_id: string }
         Returns: string
@@ -2591,6 +2741,7 @@ export type Database = {
         }
         Returns: Json
       }
+      check_own_pin: { Args: { p_actor: string; p_pin: string }; Returns: Json }
       choose_pin: {
         Args: {
           p_pin?: string
@@ -2709,6 +2860,10 @@ export type Database = {
         }
         Returns: string
       }
+      enter_kitchen: {
+        Args: { p_actor: string; p_desk: string }
+        Returns: boolean
+      }
       enter_password: {
         Args: { p_secret: string; p_user_id: string }
         Returns: string
@@ -2735,6 +2890,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      finish_kitchen: { Args: { p_order_id: string }; Returns: boolean }
       grant_points: {
         Args: {
           p_order_id: string
@@ -2762,6 +2918,15 @@ export type Database = {
         }
         Returns: Json
       }
+      in_kitchen: {
+        Args: {
+          p_order: Omit<
+            Database["public"]["Tables"]["orders"]["Row"],
+            Database["public"]["Tables"]["orders"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       invite_staff: {
         Args: {
           p_actor: string
@@ -2788,9 +2953,82 @@ export type Database = {
         Args: { p_name?: string; p_user_id: string }
         Returns: undefined
       }
+      kitchen_board: {
+        Args: { p_actor: string; p_branch_id: string; p_desk?: string }
+        Returns: Json
+      }
+      kitchen_cross: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_marks: Json
+        }
+        Returns: number
+      }
+      kitchen_got_it: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_notices: number[]
+        }
+        Returns: string
+      }
+      kitchen_lines: {
+        Args: { p_lines: Json; p_order_id: string }
+        Returns: {
+          key: string
+          line: Json
+          n: number
+          qty: number
+          station: string
+        }[]
+      }
+      kitchen_put_back: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_order_id: string
+          p_station: string
+        }
+        Returns: string
+      }
+      kitchen_ready: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_order_id: string
+          p_press_id: string
+          p_station: string
+        }
+        Returns: string
+      }
+      kitchen_undo: {
+        Args: {
+          p_actor: string
+          p_desk?: string
+          p_order_id: string
+          p_press_id: string
+        }
+        Returns: string
+      }
+      lines_made: {
+        Args: {
+          p_order: Omit<
+            Database["public"]["Tables"]["orders"]["Row"],
+            Database["public"]["Tables"]["orders"]["ComputedFields"]
+          >
+        }
+        Returns: string[]
+      }
       link_guest_bill: {
         Args: { p_guest_token: string; p_session_id: string; p_user_id: string }
         Returns: string
+      }
+      may_cook: {
+        Args: { p_actor: string; p_branch_id: string; p_desk: string }
+        Returns: boolean
       }
       may_give_role: {
         Args: { p_actor: string; p_branch_id: string; p_role: string }
@@ -2928,6 +3166,7 @@ export type Database = {
         }
         Returns: Json
       }
+      own_pin_tries: { Args: { p_actor: string }; Returns: number }
       pay_delivery_order: {
         Args: {
           p_guest_token: string
@@ -3232,6 +3471,15 @@ export type Database = {
         Args: { p_branch_id: string; p_days?: number }
         Returns: string[]
       }
+      prep_start_at: {
+        Args: {
+          p_order: Omit<
+            Database["public"]["Tables"]["orders"]["Row"],
+            Database["public"]["Tables"]["orders"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
       proven_email: { Args: { p_user_id: string }; Returns: string }
       put_on_hold: {
         Args: { p_actor: string; p_branch_id: string; p_hold: Json }
@@ -3328,6 +3576,16 @@ export type Database = {
         }
         Returns: string
       }
+      set_branch_limits: {
+        Args: {
+          p_actor: string
+          p_branch_id: string
+          p_desk?: string
+          p_late: number
+          p_warn: number
+        }
+        Returns: string
+      }
       set_staff_access: {
         Args: {
           p_active: boolean
@@ -3343,6 +3601,7 @@ export type Database = {
         Args: { p_payment_id: string }
         Returns: undefined
       }
+      settle_kitchen: { Args: { p_order_id?: string }; Returns: undefined }
       staff_can: {
         Args: { p_branch_id?: string; p_permission: string; p_user_id: string }
         Returns: boolean
@@ -3505,6 +3764,15 @@ export type Database = {
         }
         Returns: string
       }
+      stations_left: {
+        Args: {
+          p_order: Omit<
+            Database["public"]["Tables"]["orders"]["Row"],
+            Database["public"]["Tables"]["orders"]["ComputedFields"]
+          >
+        }
+        Returns: string[]
+      }
       support_add_message: {
         Args: {
           p_attachments?: string[]
@@ -3647,6 +3915,16 @@ export type Database = {
           p_table: string
         }
         Returns: number
+      }
+      tell_kitchen: {
+        Args: {
+          p_items: Json
+          p_order: Omit<
+            Database["public"]["Tables"]["orders"]["Row"],
+            Database["public"]["Tables"]["orders"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
       }
       unsold_at: { Args: { p_branch_id: string; p_lines: Json }; Returns: Json }
       update_member_profile: {

@@ -171,9 +171,10 @@ describe("a round at a table", () => {
     setOrders(one);
     await open(STAFF);
     await openFrom("A01");
+    // It is still as old as before.
     setOrders({ ...one, isNew: false, startedAt: ago(4) });
     await ringBell();
-    expect(inside().getByTestId("order-pace")).toHaveTextContent("In prep 4 min");
+    expect(inside().getByTestId("order-pace")).toHaveTextContent("In prep · 8 min");
     expect(button("Mark ready")).toBeVisible();
     setOrders({ ...one, isNew: false, status: "cancelled", cancelledAt: ago(0) });
     await ringBell();
@@ -327,7 +328,7 @@ describe("the money of an order", () => {
 
   it("says how it was paid at the counter, and what was only a demo", async () => {
     await openOne(makeTakeaway({ money: cash }));
-    expect(inside().getByRole("heading", { name: /^Takeaway #\d{4}$/ })).toBeVisible();
+    expect(inside().getByRole("heading", { name: /^Takeaway T\d{3,4}$/ })).toBeVisible();
     expect(paidFor()).toMatch(/TotalRM 28\.00CashPaidStart preparing$/);
     await press("Close");
     await openOne(makeTakeaway({ money: card }));
@@ -432,6 +433,97 @@ it("a delivery says where it goes and who takes it, and leaves the handing over 
       .queryAllByRole("button")
       .map((one) => one.getAttribute("aria-label")),
   ).toEqual(["More actions", "Close"]);
+});
+
+describe("taking items off a round", () => {
+  const PIN = "580316";
+  const being = (over: Partial<OrderDetails> = {}) =>
+    makeRound(a01, {
+      startedAt: ago(4),
+      left: ["drinks", "bakery"],
+      lines: [latte, cookies],
+      money,
+      ...over,
+    });
+  const dialog = () => within(screen.getByRole("dialog", { name: "Cancel items" }));
+  const openDialog = async () => {
+    const item = (await more()).find(({ textContent }) => textContent === "Cancel items");
+    fireEvent.click(item!);
+    await settle();
+  };
+  const enter = async (pin = PIN) => {
+    for (const digit of pin) fireEvent.click(dialog().getByRole("button", { name: digit }));
+    fireEvent.click(dialog().getByRole("button", { name: "Cancel items" }));
+    await settle();
+  };
+  const sent = () => fake.cancelItems.mock.lastCall![0].data;
+
+  it("needs a manager's PIN, and can be all of it", async () => {
+    const round = being();
+    setOrders(round);
+    fake.cancelItems.mockResolvedValueOnce({ result: "wrong", left: 4 });
+    await open(`${STAFF}?order=${round.id}`);
+    await openDialog();
+    expect(dialog().getByRole("radio", { name: "The whole round" })).toBeChecked();
+    expect(dialog().getByRole("button", { name: "Enter manager PIN" })).toBeDisabled();
+    await enter("111111");
+    expect(dialog().getByRole("alert")).toHaveTextContent("Wrong PIN. 4 tries left.");
+    const first = sent();
+    expect(first).toMatchObject({
+      branchId: klcc.id,
+      orderId: round.id,
+      items: null,
+      pin: "111111",
+    });
+    fake.cancelItems.mockImplementation(async () => {
+      setOrders({ ...round, status: "cancelled", cancelledAt: Date.now() });
+      return { result: "cancelled" };
+    });
+    await enter();
+    expect(await screen.findByText("Table A01: items cancelled")).toBeVisible();
+    // It is still the same request, so it cannot be done twice.
+    expect(sent()).toMatchObject({ requestId: first.requestId, pin: PIN });
+    expect(screen.queryByRole("dialog", { name: "Cancel items" })).toBeNull();
+  });
+
+  it("leaves what the kitchen has finished", async () => {
+    const round = being({ left: ["bakery"], made: ["l"] });
+    setOrders(round);
+    fake.cancelItems
+      .mockResolvedValueOnce({ result: "made" })
+      .mockResolvedValue({ result: "cancelled" });
+    await open(`${STAFF}?order=${round.id}`);
+    expect(lines()[0]).toContain("Ready");
+    expect(lines()[1]).not.toContain("Ready");
+    await openDialog();
+    expect(dialog().queryByRole("radio")).toBeNull();
+    expect(dialog().getByRole("checkbox", { name: /Latte/ })).toBeDisabled();
+    expect(dialog().getByRole("button", { name: "Choose items" })).toBeDisabled();
+    fireEvent.click(dialog().getByRole("checkbox", { name: /Cookies/i }));
+    await enter();
+    expect(sent().items).toEqual({ c: 1 });
+    // The kitchen was faster with these too.
+    expect(await screen.findByText(/^The kitchen has just finished some/)).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Cancel items" })).toBeVisible();
+    await enter();
+    expect(screen.queryByRole("dialog", { name: "Cancel items" })).toBeNull();
+  });
+
+  it("is not offered once it is paid or finished, nor in the kitchen", async () => {
+    const paid = being();
+    paid.desk!.billPaid = true;
+    for (const round of [paid, being({ left: [] }), being({ status: "ready", readyAt: ago(1) })]) {
+      setOrders(round);
+      await open(`${STAFF}?order=${round.id}`);
+      const items = (await more()).map(({ textContent }) => textContent);
+      expect(items).not.toContain("Cancel items");
+    }
+    worksAs(staffAt([klcc, "kitchen"]));
+    const round = being();
+    setOrders(round);
+    await open(`${STAFF}?order=${round.id}`);
+    expect(inside().queryByText("Cancel items")).toBeNull();
+  });
 });
 
 describe("a customer's bill", () => {

@@ -1,8 +1,9 @@
 import type { AddressFields, DeliveryPref } from "./delivery";
 import type { PaidWith } from "./menu";
 import { STATUSES, type Order } from "./order-types";
+import { openPresses, type Press, type Station } from "./kitchen";
 import type { OrderLine } from "./pricing";
-import type { ShownMode } from "./staff-watch";
+import type { Limits, ShownMode } from "./staff-watch";
 
 /** What someone may do at a branch, in the order the pages show it. */
 export const PERMISSIONS = [
@@ -101,8 +102,6 @@ export type StaffOrder = Pick<
   /** When it reached the branch: ordered at a table, or paid for online. */
   since: number;
   startedAt: number | null;
-  /** How long it may take to make, when that was settled with the order. Otherwise the branch's usual time counts. */
-  prepMinutes: number | null;
   lines: Omit<OrderLine, "unitPrice">[];
   /** Money and who the customer is: null for the kitchen, which needs neither. */
   desk:
@@ -149,9 +148,18 @@ export type OpenOrder = StaffOrder & {
   tableId: string | null;
   billId: string | null;
   round: number | null;
+  /** The stations of the kitchen that have finished with it. One that is not settled can still be taken back. */
+  stations: Press[];
+  /** Those that still have something to make for it. */
+  left: Station[];
+  /** The lines that are finished while others are not, by their keys. */
+  made: string[];
 };
-/** All of them, and what time it was at the server: the tablet's own clock can be wrong. */
-export type OpenOrders = { at: number; orders: OpenOrder[] };
+/**
+ * All of them, and what time it was at the server: the tablet's own clock can be wrong. `limits` is how long
+ * an order may take at each branch.
+ */
+export type OpenOrders = { at: number; orders: OpenOrder[]; limits: Record<string, Limits> };
 
 /** Everything else that was paid for or cancelled: it is over, or a rider has it. */
 export const PAST_STATUSES = STATUSES.filter(
@@ -211,6 +219,13 @@ export type CustomerBill = {
   refundedSen: number;
 };
 
+/**
+ * Whether items can be taken off a round: until it is paid for, and as long as the kitchen has something left of it.
+ * What was paid for is refunded instead.
+ */
+export const canCancelItems = ({ mode, status, desk, left }: OpenOrder): boolean =>
+  mode === "dinein" && status === "preparing" && desk?.billPaid === false && left.length > 0;
+
 export type StaffTable = {
   id: string;
   /** What people see. Another branch may have the same number. */
@@ -223,18 +238,51 @@ export type StaffTable = {
 };
 
 export type StaffStep = "preparing" | "ready" | "done";
-/** What staff do next with an order, or null when it is not up to them: a rider takes a delivery on. */
+/**
+ * What staff do next with an order, or null when it is not up to them: a rider takes a delivery on. "undo" takes
+ * back that it is ready, for the few seconds until that counts.
+ */
 export function nextStep(
-  { isNew, status, mode }: Pick<StaffOrder, "isNew" | "status" | "mode">,
+  {
+    isNew,
+    status,
+    mode,
+    left,
+    stations,
+  }: Pick<OpenOrder, "isNew" | "status" | "mode" | "left" | "stations">,
   can: (permission: Permission) => boolean,
-): StaffStep | null {
+): StaffStep | "undo" | null {
   if (isNew) return "preparing";
-  if (status === "preparing") return "ready";
+  if (status === "preparing")
+    return left.length > 0 ? "ready" : openPresses(stations).length > 0 ? "undo" : null;
   // The kitchen is finished at "ready": the desk hands it over.
   return status === "ready" && mode !== "delivery" && can("orders") ? "done" : null;
 }
 /** "changed": somebody else took it further first. */
 export type MoveResult = "moved" | "changed" | "forbidden" | "not_found" | "failed";
+
+/** Leaving the kitchen display. "none": they have no PIN yet. "paused": there were too many wrong ones. */
+export type ExitResult =
+  { result: "open" | "paused" | "none" | "failed" } | { result: "wrong"; left: number };
+export type SaveLimitsResult = "saved" | "forbidden" | "failed";
+/**
+ * What became of taking items off a round. "made": the kitchen has finished some of them. "paid" and "paying":
+ * then only a refund can do it, or nothing until that is over.
+ */
+export type CancelItemsResult =
+  | {
+      result:
+        | "cancelled"
+        | "made"
+        | "paid"
+        | "paying"
+        | "changed"
+        | "gone"
+        | "forbidden"
+        | "paused"
+        | "failed";
+    }
+  | { result: "wrong"; left: number };
 
 export type TeamMember = {
   userId: string;

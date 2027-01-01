@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { CounterMethod } from "@/lib/counter";
 import { sumOf, type BilledOrder, type CounterBill, type CounterPayment } from "@/lib/counter-pay";
 import { useI18n, type Key } from "@/lib/i18n";
+import { soldNo } from "@/lib/order-types";
 import { rm, rmSen } from "@/lib/pickup";
 import type { Coupon, OrderLine } from "@/lib/pricing";
 import { useClock, useModeLabel } from "@/lib/staff-label";
@@ -93,8 +94,11 @@ export function useDue() {
         return part(no ? tn("billNo", no) : null, orders, (first && members?.[first.id]) || null);
       });
       const tableNo = receipt?.bills[0]?.tableNo;
+      const sold = paid[0]?.orders[0];
       return {
-        title: tableNo ? tn("table", tableNo) : modeLabel("takeaway"),
+        title: tableNo
+          ? tn("table", tableNo)
+          : [modeLabel("takeaway"), sold && soldNo(sold)].filter(Boolean).join(" "),
         parts,
         ...together(parts),
         amount,

@@ -61,6 +61,9 @@
   --font-sans:
     "Nunito", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --font-hand: "Patrick Hand", "ZCOOL KuaiLe", "Nunito", cursive;
+  --font-kitchen:
+    "Barlow Semi Condensed", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+    sans-serif;
   --color-blush: var(--blush);
   --color-blush-soft: var(--blush-soft);
   --color-sky: var(--sky);
@@ -206,6 +209,37 @@
   --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.367 0.053 39);
   --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-ring: oklch(0.86 0.07 50);
+}
+
+/*
+ * The kitchen display: espresso bars, white tickets on warm grey, and colours that tell from afar how an
+ * order is doing. Here `alert`, `warn` and `good` are what stands behind the words, not the words.
+ */
+.kitchen {
+  --background: oklch(0.863 0.006 60);
+  --foreground: oklch(0.225 0.038 36);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.939 0.006 60);
+  --muted-foreground: oklch(0.51 0.012 45);
+  --secondary: oklch(0.912 0.006 60);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --primary: oklch(0.514 0.142 39);
+  --primary-foreground: oklch(1 0 0);
+  --alert: oklch(0.51 0.198 21);
+  --warn: oklch(0.858 0.15 85);
+  --warn-soft: oklch(0.947 0.091 96);
+  --good: oklch(0.453 0.13 142);
+  --good-soft: oklch(0.923 0.032 137);
+  --line: oklch(0.89 0.003 345);
+  --border: oklch(0.78 0.012 50);
+  --ring: oklch(0.225 0.038 36);
+  --blush: oklch(0.808 0.103 35);
+  --sidebar: oklch(0.225 0.038 36);
+  --sidebar-foreground: oklch(0.985 0.007 53);
   --sidebar-ring: oklch(0.86 0.07 50);
 }
 

@@ -17,6 +17,7 @@ import type {
 } from "@/lib/device";
 import type { Membership, MembershipRules } from "@/lib/membership";
 import type { Notification, NotificationFeed } from "@/lib/notifications";
+import type { KitchenBoard, KitchenOrder } from "@/lib/kitchen";
 import type { HistoryPage, OrderDetail } from "@/lib/order-history";
 import type { Account, GuestData, Order, SaveAddressResult, TableCheck } from "@/lib/order-types";
 import type { Branch } from "@/lib/pickup";
@@ -38,6 +39,7 @@ import type {
   Wanted,
 } from "@/lib/staff";
 import { showApprover } from "@/lib/staff-device";
+import type { Limits } from "@/lib/staff-watch";
 import type { TicketDetail, TicketList, TicketSummary } from "@/lib/support";
 import { getRouter } from "@/router";
 import { routeTree } from "@/routeTree.gen";
@@ -109,6 +111,8 @@ const { fake, ask, whoWorks, NoMap } = vi.hoisted(() => {
     staffTables: [] as unknown[],
     /** By how much the server's clock is ahead of this device's, in milliseconds. */
     clockAhead: 0,
+    /** How long an order may take at each branch; the usual where nothing is said. */
+    limits: {} as Record<string, Limits>,
     /** A customer's whole bill, by the id of any order on it. */
     customerBills: new Map<string, unknown>(),
     team: null as unknown,
@@ -162,6 +166,17 @@ const { fake, ask, whoWorks, NoMap } = vi.hoisted(() => {
     askRefund: vi.fn(),
     approveRefund: vi.fn(),
     actOnRefund: vi.fn(),
+    /** What the kitchen's display gets, at whichever branch. */
+    kitchen: [] as unknown[],
+    markReady: vi.fn(),
+    undoReady: vi.fn(),
+    putBack: vi.fn(),
+    crossOff: vi.fn(),
+    seeNotices: vi.fn(),
+    enterKitchen: vi.fn(),
+    leaveKitchen: vi.fn(),
+    saveLimits: vi.fn(),
+    cancelItems: vi.fn(),
   };
   /** The server's answer to one kind of question, unless that is in trouble. */
   const ask =
@@ -277,7 +292,7 @@ vi.mock("@/lib/staff.functions", async (original) => {
       const orders = ordersFor(request)
         ?.filter(isOpen)
         .map(({ money: _, rider: __, ...order }): OpenOrder => order);
-      return orders ? { at: Date.now() + fake.clockAhead, orders } : null;
+      return orders ? { at: Date.now() + fake.clockAhead, orders, limits: fake.limits } : null;
     }),
     getStaffOrder: ask("staffOrder", (request: OneOrder): OrderDetails | null => {
       const order = ordersFor(request)?.find(({ id }) => id === request.data.orderId);
@@ -326,7 +341,12 @@ vi.mock("@/lib/device.functions", async () => {
       if (device.status !== "active") return device;
       const now = { ...device, desk: device.desk?.id === closed ? null : device.desk };
       fake.device = now;
-      return { ...now, news: !now.desk && listen ? [...fake.newCodes] : null };
+      return {
+        ...now,
+        // The kitchen's display does not lock by itself.
+        lockMinutes: now.desk?.kitchen ? null : now.lockMinutes,
+        news: !now.desk && listen ? [...fake.newCodes] : null,
+      };
     }),
     getDevices: ask(
       "devices",
@@ -473,6 +493,46 @@ vi.mock("@/lib/refund.functions", async () => {
     askForRefund: fake.askRefund,
     approveOneRefund: fake.approveRefund,
     doWithRefund: fake.actOnRefund,
+  };
+});
+vi.mock("@/lib/kitchen.functions", async () => {
+  const { UNDO_MS } = await import("@/lib/kitchen");
+  const { roleAt, roleCan } = await import("@/lib/staff");
+  const { USUAL_LIMITS } = await import("@/lib/staff-watch");
+  /** Like the database: what was marked ready five seconds ago counts as soon as somebody asks. */
+  const settled = (order: KitchenOrder, now: number): KitchenOrder => {
+    const ready = order.ready.map((press) => ({
+      ...press,
+      settled: press.settled || now - press.at >= UNDO_MS,
+    }));
+    const isDone = order.lines.every(({ station }) =>
+      ready.some((press) => press.settled && press.station === station),
+    );
+    return order.status === "preparing" && isDone
+      ? { ...order, ready, status: "ready", readyAt: Math.max(...ready.map(({ at }) => at)) }
+      : { ...order, ready };
+  };
+  return {
+    getKitchenBoard: ask(
+      "kitchen",
+      ({ data: { branchId } }: { data: { branchId: string } }): KitchenBoard | null => {
+        const who = whoWorks();
+        if (!who || !roleCan(roleAt(who, branchId), "kitchen")) return null;
+        const at = Date.now() + fake.clockAhead;
+        const orders = (fake.kitchen as KitchenOrder[]).map((order) => settled(order, at));
+        fake.kitchen = orders;
+        return { at, limits: fake.limits[branchId] ?? USUAL_LIMITS, orders };
+      },
+    ),
+    markKitchenReady: fake.markReady,
+    undoKitchenReady: fake.undoReady,
+    putBackInKitchen: fake.putBack,
+    crossOffItems: fake.crossOff,
+    seeKitchenNotices: fake.seeNotices,
+    enterKitchenMode: fake.enterKitchen,
+    leaveKitchenMode: fake.leaveKitchen,
+    saveBranchLimits: fake.saveLimits,
+    cancelRoundItems: fake.cancelItems,
   };
 });
 vi.mock("@/lib/live-orders", async (original) => {
@@ -867,8 +927,13 @@ export const isTablet = (over: Partial<SharedDevice> = {}) => {
 export const hasPin = (pin: string, me: StaffMe, userId = MEMBER) =>
   fake.pins.set(pin, { userId, me });
 /** Someone who opened it already, before the page is loaded. */
-export const isAtTablet = (me: StaffMe, over: Partial<SharedDevice> = {}, userId = MEMBER) => {
-  isTablet({ ...over, desk: { id: window.crypto.randomUUID(), userId, me } });
+export const isAtTablet = (
+  me: StaffMe,
+  over: Partial<SharedDevice> = {},
+  userId = MEMBER,
+  kitchen = false,
+) => {
+  isTablet({ ...over, desk: { id: window.crypto.randomUUID(), userId, me, kitchen } });
   window.localStorage.setItem("mochi-staff-touched", String(Date.now()));
 };
 export const typePin = async (pin: string) => {
@@ -906,6 +971,11 @@ export const sessionBecomes = async (userId: string | null) => {
 
 // The first page a file opens brings the whole app with it, which takes seconds on a busy computer.
 vi.setConfig({ testTimeout: 15_000 });
+
+// A message fades in. A busy computer may look at it before that begins, so here it is there at once.
+const noFading = document.createElement("style");
+noFading.textContent = "[data-sonner-toast] { opacity: 1 }";
+document.head.append(noFading);
 
 beforeEach(() => {
   // Lunchtime in Malaysia: just before midnight no branch can take an order any more.
@@ -996,6 +1066,7 @@ beforeEach(() => {
   fake.staffOrders = [];
   fake.staffTables = [];
   fake.clockAhead = 0;
+  fake.limits = {};
   fake.customerBills.clear();
   fake.team = { members: [], invites: [] } satisfies Team;
   fake.moveOrder.mockReset().mockResolvedValue("moved");
@@ -1027,7 +1098,8 @@ beforeEach(() => {
       if (device.paused) return { result: "paused" };
       if (who) {
         wrong = 0;
-        fake.device = { ...device, desk: { id: window.crypto.randomUUID(), ...who } };
+        const desk = { id: window.crypto.randomUUID(), ...who, kitchen: false };
+        fake.device = { ...device, desk };
         return { result: "open" };
       }
       wrong++;
@@ -1058,6 +1130,25 @@ beforeEach(() => {
   fake.askRefund.mockReset();
   fake.approveRefund.mockReset();
   fake.actOnRefund.mockReset();
+  fake.kitchen = [];
+  for (const works of [
+    fake.markReady,
+    fake.undoReady,
+    fake.putBack,
+    fake.crossOff,
+    fake.seeNotices,
+  ])
+    works.mockReset().mockResolvedValue("done");
+  // Like the database: from now on this tablet is only the kitchen's display.
+  fake.enterKitchen.mockReset().mockImplementation(async () => {
+    const device = fake.device as DeviceState;
+    if (device.status !== "active" || !device.desk) return false;
+    fake.device = { ...device, desk: { ...device.desk, kitchen: true } };
+    return true;
+  });
+  fake.leaveKitchen.mockReset();
+  fake.saveLimits.mockReset().mockResolvedValue("saved");
+  fake.cancelItems.mockReset();
 });
 
 afterEach(() => {

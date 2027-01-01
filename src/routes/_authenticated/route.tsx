@@ -3,10 +3,12 @@ import {
   createFileRoute,
   Outlet,
   redirect,
+  useLocation,
+  useMatches,
   useMatchRoute,
   useNavigate,
 } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { LoadNote } from "@/components/LoadNote";
@@ -15,9 +17,10 @@ import { StillThere } from "@/components/staff/StillThere";
 import { useAuth, type AuthUser } from "@/lib/auth";
 import type { DeskSession, SharedDevice } from "@/lib/device";
 import { useI18n } from "@/lib/i18n";
+import { isKitchen, KITCHEN_PAGE } from "@/lib/kitchen-mode";
 import { LOADING, useLoad } from "@/lib/load";
 import { signOutStaff, staffAccessQuery, staffHere } from "@/lib/staff-auth";
-import { DeskProvider } from "@/lib/staff-desk";
+import { DeskProvider, useDesk } from "@/lib/staff-desk";
 import { deviceHere, useDevice, useIdleLock, useLock } from "@/lib/staff-device";
 
 type Reason = "denied" | "unconfirmed" | "ended";
@@ -32,17 +35,21 @@ export const Route = createFileRoute("/_authenticated")({
   validateSearch: ({ order }: Record<string, unknown>): { order?: string | undefined } => ({
     order: typeof order === "string" && UUID.test(order) ? order : undefined,
   }),
-  beforeLoad: async ({ context: { queryClient } }) => {
+  beforeLoad: async ({ context: { queryClient }, location: { pathname } }) => {
     const [device, { access }] = await Promise.all([
       deviceHere(queryClient),
       staffHere(queryClient),
     ]);
+    /** The kitchen's display has no way to the other pages but its own. */
+    const stay = (kitchen: boolean) => {
+      if (kitchen && pathname !== KITCHEN_PAGE) throw redirect({ to: KITCHEN_PAGE, replace: true });
+    };
     if (device?.status === "active") {
-      if (device.desk) return;
+      if (device.desk) return stay(device.desk.kitchen);
       throw redirect({ to: "/staff/lock", replace: true });
     }
     // A lost connection signs nobody out; the page opens, and says so until it is back.
-    if (access === "granted" || access === "unknown") return;
+    if (access === "granted" || access === "unknown") return stay(isKitchen());
     // A tablet that was taken back says so, and one that cannot be asked waits until it can.
     if (access === "nobody" && device?.status !== "none") {
       throw redirect({ to: "/staff/lock", replace: true });
@@ -67,21 +74,41 @@ function OnTablet({ device, askAgain }: { device: SharedDevice; askAgain: () => 
   useEffect(() => {
     if (locked) void navigate({ to: "/staff/lock", replace: true, ignoreBlocker: true });
   }, [locked, navigate]);
-  // Somebody else took over in another window of this tablet, so they begin at their own first page.
-  const person = desk?.userId ?? null;
-  const before = useRef(person);
+  // Somebody else took over, or a PIN ended the kitchen's display, here or in another window of this tablet.
+  // Whoever that is begins at their own first page, and until it is there nothing of the last one is shown.
+  const [before, setBefore] = useState(desk);
+  const isOther =
+    desk !== null &&
+    before !== null &&
+    (desk.userId !== before.userId || (before.kitchen && !desk.kitchen));
   useEffect(() => {
-    if (person === null || person === before.current) return;
-    before.current = person;
-    void navigate({ to: "/staff", replace: true, ignoreBlocker: true });
-  }, [person, navigate]);
-  if (!desk) return <StaffFrame />;
+    if (!isOther) return setBefore(desk);
+    void navigate({ to: "/staff", replace: true, ignoreBlocker: true }).finally(() =>
+      setBefore(desk),
+    );
+  }, [isOther, desk, navigate]);
+  if (!desk || isOther) return <StaffFrame />;
   return <AtDesk key={desk.id} device={device} desk={desk} askAgain={askAgain} />;
+}
+
+/** The page in the staff pages' frame. The kitchen's display has the whole screen. */
+function Framed() {
+  const { can } = useDesk();
+  // What is shown and not where the address leads, so that the display never appears inside the frame.
+  const inKitchen = useMatches({
+    select: (open) => open.some(({ routeId }) => routeId === "/_authenticated/staff/kitchen"),
+  });
+  if (inKitchen && can("kitchen")) return <Outlet />;
+  return (
+    <StaffShell>
+      <Outlet />
+    </StaffShell>
+  );
 }
 
 function AtDesk({
   device,
-  desk: { userId, me },
+  desk: { userId, me, kitchen },
   askAgain,
 }: {
   device: SharedDevice;
@@ -92,11 +119,16 @@ function AtDesk({
   const { left, stay } = useIdleLock(device.lockMinutes);
   const user = useMemo(() => ({ id: userId, email: null, hasPassword: false }), [userId]);
   const leave = useCallback(async () => lock(), [lock]);
+  // Another window of this tablet became the kitchen's display, and with it this one.
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const elsewhere = kitchen && pathname !== KITCHEN_PAGE;
+  useEffect(() => {
+    if (elsewhere) void navigate({ to: KITCHEN_PAGE, replace: true, ignoreBlocker: true });
+  }, [elsewhere, navigate]);
   return (
     <DeskProvider user={user} me={me} device={device} recheck={askAgain} signOut={leave}>
-      <StaffShell>
-        <Outlet />
-      </StaffShell>
+      <Framed />
       {left !== null && <StillThere seconds={left} onStay={stay} onLock={() => lock()} />}
     </DeskProvider>
   );
@@ -179,13 +211,7 @@ function AtWork({ user, sendOut }: { user: AuthUser; sendOut: (reason: Reason) =
   }
   return (
     <DeskProvider user={user} me={access.data.me} recheck={recheck} signOut={signOut}>
-      {bare ? (
-        <Outlet />
-      ) : (
-        <StaffShell>
-          <Outlet />
-        </StaffShell>
-      )}
+      {bare ? <Outlet /> : <Framed />}
     </DeskProvider>
   );
 }

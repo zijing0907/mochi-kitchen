@@ -87,3 +87,28 @@ orders. An app from before this change keeps working.
 
 Refunds need a branch manager or an admin with a PIN (see 0022). Nobody can approve a refund they asked for
 themselves, so a branch where only one person works asks an admin.
+
+## 0024_kitchen_display.sql
+
+The kitchen display: tickets by station, Ready with five seconds to undo it, and what was cancelled.
+
+- New tables: `dish_stations`, `kitchen_stations`, `kitchen_marks` and `kitchen_notices`. Only the app's server can
+  read them, and only the functions here can change them.
+- Each branch has its own `warn_minutes` (8) and `late_minutes` (15). Managers and admins change them on the Overview.
+- An order has to be started on before it can be ready, and is ready once every station has finished.
+- What is ready can be put back, until it is collected, served or with a rider.
+- Customers also hear when a takeaway or a delivery is ready.
+- A demo delivery waits for the kitchen now, instead of being made by itself. Its rider still comes by itself.
+- `staff_device_sessions.kitchen` keeps a shared tablet on the display until somebody enters a PIN there.
+- No order, bill, customer, point or coupon is changed.
+
+**Apply it right after 0023, and publish the app right after all four.** The new app needs it on every staff page. On
+the staff pages of an older one, an order that was marked ready can stay "preparing" for a while.
+
+### Afterwards
+
+A new dish needs a row that says where it is made. Without one it is made at Hot food:
+
+```sql
+INSERT INTO public.dish_stations (dish_id, station) VALUES ('<dish id>', 'drinks'); -- or 'bakery', 'hot'
+```

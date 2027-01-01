@@ -1,4 +1,4 @@
-// The staff pages' sound for a new order: two notes of a small bell, made by the browser itself.
+// The staff pages' sounds: two notes of a small bell, made by the browser itself.
 
 let speaker: AudioContext | null = null;
 
@@ -17,19 +17,24 @@ export async function wakeChime(): Promise<boolean> {
   return isAwake();
 }
 
-export function chime(): void {
+/** How loud the kitchen display is, which has to be heard over the machines. */
+const LOUDNESS = { low: 0.16, medium: 0.5, loud: 1 } as const;
+export type Loudness = keyof typeof LOUDNESS;
+/** A new order goes down, and what is ready goes up. */
+const TUNES = { order: [1046.5, 784], ready: [784, 1046.5] } as const;
+type Sound = { loudness?: Loudness; tune?: keyof typeof TUNES };
+
+export function chime({ loudness = "medium", tune = "order" }: Sound = {}): void {
   if (!speaker || !isAwake()) return;
   const start = speaker.currentTime;
-  for (const [note, at] of [
-    [1046.5, 0],
-    [784, 0.22],
-  ] as const) {
+  for (const [which, note] of TUNES[tune].entries()) {
+    const at = which * 0.22;
     const tone = speaker.createOscillator();
     const volume = speaker.createGain();
     tone.type = "triangle";
     tone.frequency.value = note;
     volume.gain.setValueAtTime(0.0001, start + at);
-    volume.gain.exponentialRampToValueAtTime(0.5, start + at + 0.015);
+    volume.gain.exponentialRampToValueAtTime(LOUDNESS[loudness], start + at + 0.015);
     volume.gain.exponentialRampToValueAtTime(0.0001, start + at + 0.7);
     tone.connect(volume).connect(speaker.destination);
     tone.start(start + at);
@@ -45,14 +50,14 @@ export const wantSound = (on: boolean): void =>
 
 const HEARD_KEY = "mochi-staff-heard";
 const KEPT = 100;
-/** Sounds once for these orders on this device, also when it has the staff pages open more than once. */
-export async function chimeOnce(orderIds: readonly string[]): Promise<void> {
+/** Sounds once for these on this device, also when it has the staff pages open more than once. */
+export async function chimeOnce(ids: readonly string[], sound?: Sound): Promise<void> {
   const say = () => {
     const heard = window.localStorage.getItem(HEARD_KEY)?.split(",") ?? [];
-    const news = orderIds.filter((id) => !heard.includes(id));
+    const news = ids.filter((id) => !heard.includes(id));
     if (news.length === 0) return;
     window.localStorage.setItem(HEARD_KEY, [...heard, ...news].slice(-KEPT).join());
-    chime();
+    chime(sound);
   };
   // Older browsers cannot take turns, so there two pages could still sound together.
   if ("locks" in navigator) await navigator.locks.request("mochi-staff-chime", say);

@@ -68,13 +68,22 @@ export function toNumber(typed: string | undefined): string | null {
  * database for the same in `readPastOrders`.
  */
 export function goesBy(
-  { orderNo, pickupNo, tableNo }: Pick<StaffOrder, "orderNo" | "pickupNo" | "tableNo">,
+  {
+    mode,
+    orderNo,
+    pickupNo,
+    tableNo,
+  }: Pick<StaffOrder, "mode" | "orderNo" | "pickupNo" | "tableNo">,
   number: string,
 ): boolean {
   if (!number) return false;
   const [, ofTheDay = ""] = orderNo.split("-");
+  // What the counter sold is called by the end of its own number, see `calledNo`.
+  const digits = mode === "takeaway" ? number.replace(/^T(?=\d+$)/, "") : number;
   return (
-    orderNo.startsWith(number) || [ofTheDay, pickupNo, tableNo].some((one) => one?.includes(number))
+    orderNo.startsWith(number) ||
+    ofTheDay.includes(digits) ||
+    [pickupNo, tableNo].some((one) => one?.includes(number))
   );
 }
 

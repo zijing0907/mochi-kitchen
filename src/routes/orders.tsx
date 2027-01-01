@@ -28,7 +28,7 @@ import {
   type OrderGroup,
 } from "@/lib/order-history";
 import { useArrivalLabel, useCollectLabel, useOrderPlace, useStatusLabel } from "@/lib/order-label";
-import { inProgress } from "@/lib/order-types";
+import { inProgress, soldNo } from "@/lib/order-types";
 import { MYT, mytTime, rm } from "@/lib/pickup";
 import type { OrderLine } from "@/lib/pricing";
 import { HISTORY_KEY, useStore } from "@/lib/store";
@@ -458,6 +458,7 @@ function GroupCard({ group, onAgain }: { group: OrderGroup; onAgain: () => void 
   const progress = progressOf(working);
   const awaiting = order.status === "awaiting_payment";
   const online = order.mode === "pickup" || order.mode === "delivery";
+  const comesFor = order.pickupNo ?? soldNo(order);
   const closed = group.orders.every((o) => !inProgress(o.status) && o.status !== "awaiting_payment");
   const settled = closed && (!group.visit || group.visit.paid);
   const branchName =
@@ -539,11 +540,11 @@ function GroupCard({ group, onAgain }: { group: OrderGroup; onAgain: () => void 
           </span>
           <span className="block truncate text-muted-foreground" data-testid="order-context">
             {tn("itemsCount", totals.items)}
-            {order.mode === "pickup" && order.pickupNo && (
+            {comesFor && (
               <>
                 {" · "}
                 <b className="text-ink" data-testid="order-pickup-no">
-                  {order.pickupNo}
+                  {comesFor}
                 </b>
               </>
             )}

@@ -1,4 +1,4 @@
-import { ClockAlert, Clock3 } from "lucide-react";
+import { Check, ClockAlert, Clock3 } from "lucide-react";
 import { useCallback } from "react";
 
 import { useLineText } from "@/components/OrderParts";
@@ -105,15 +105,18 @@ export function useDishes(): (lines: readonly Line[]) => { dishes: string; more:
 /** Everything that was ordered, with what each line cost for those who may see that. */
 export function OrderLines({
   lines,
+  made = [],
   priceOf,
   className,
 }: {
   lines: readonly Line[];
+  /** The keys of those that are ready while others are not. */
+  made?: readonly string[];
   /** What one of a line cost; null while that is on its way. Leave it out where there are no prices. */
   priceOf?: (line: Line) => number | null;
   className?: string;
 }) {
-  const { tn } = useI18n();
+  const { t, tn } = useI18n();
   const lineText = useLineText();
   return (
     <ul className={cn("divide-y divide-line", className)}>
@@ -132,6 +135,12 @@ export function OrderLines({
             <span className="min-w-0 leading-snug break-words">
               <span className="block text-[1.05rem] font-bold">{name}</span>
               {options && <span className="block text-muted-foreground">{options}</span>}
+              {made.includes(line.key) && (
+                <span className="flex items-center gap-1 font-bold text-good">
+                  <Check aria-hidden="true" className="size-4.5" strokeWidth={2.5} />
+                  {t("readyState")}
+                </span>
+              )}
             </span>
             {priceOf && (
               <span className="text-right leading-snug whitespace-nowrap">

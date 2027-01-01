@@ -2,6 +2,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { calledNo } from "@/lib/order-types";
 import type { OrderDetails, StaffMe, StaffTable } from "@/lib/staff";
 
 import {
@@ -144,7 +145,7 @@ describe("what a card says", () => {
         within(one).getByRole("button").textContent,
       ]);
     const expected = [
-      ["Table A01", "Preparing", "24 min overdue", "RM 44.00", "Unpaid", "", "Mark ready"],
+      ["Table A01", "Preparing", "25 min overdue", "RM 44.00", "Unpaid", "", "Mark ready"],
       [
         "Pickup P052",
         "Ready",
@@ -155,7 +156,15 @@ describe("what a card says", () => {
         "Mark collected",
       ],
       ["Table A02", "New", "Waiting 1 min", "RM 44.00", "Unpaid", "with a note", "Start preparing"],
-      ["Delivery #0006", "Preparing", "In prep 2 min", "RM 44.00", "Paid online", "", "Mark ready"],
+      [
+        "Delivery #0006",
+        "Preparing",
+        "In prep · 3 min",
+        "RM 44.00",
+        "Paid online",
+        "",
+        "Mark ready",
+      ],
     ];
     await open(PAGE);
     expect(layout()).toBe("list");
@@ -226,7 +235,7 @@ describe("what a card says", () => {
     const pickup = makeOrder({ status: "ready", readyAt: ago(1), collectAt: ago(1) });
     setOrders(paid, partly, pickup);
     await open(PAGE);
-    const name = (order: OrderDetails) => `Takeaway #${order.orderNo.slice(-4)}`;
+    const name = (order: OrderDetails) => `Takeaway ${calledNo(order)}`;
     expect(within(card(name(paid))).getByText("Paid")).toBeVisible();
     expect(within(card(name(partly))).getByText("Partly refunded")).toBeVisible();
     expect(within(card("Pickup P001")).getByText("Paid online")).toBeVisible();
@@ -262,6 +271,17 @@ describe("what a card says", () => {
     }
   });
 
+  it("says which part of a table's round can be served already", async () => {
+    const stations = [{ station: "drinks" as const, press: "p", at: ago(1), settled: true }];
+    const over = { startedAt: ago(3), left: ["hot" as const], stations };
+    setOrders(makeRound(a01, over), makeOrder({ status: "preparing", ...over }));
+    await open(PAGE);
+    expect(within(card("Table A01")).getByText("Drinks ready")).toBeVisible();
+    expect(within(card("Pickup P001")).queryByText("Drinks ready")).toBeNull();
+    await choose("grid");
+    expect(within(card("Table A01")).getByText("Drinks ready")).toBeVisible();
+  });
+
   it("speaks Chinese", async () => {
     aBusyMoment();
     await open(PAGE);
@@ -275,7 +295,7 @@ describe("what a card says", () => {
       "历史订单",
     ]);
     expect(card("A01 号桌")).toHaveTextContent(
-      /堂食，游客.*未付款.*制作中.*超时 24 分钟.*制作完成/,
+      /堂食，游客.*未付款.*制作中.*超时 25 分钟.*制作完成/,
     );
     expect(screen.getByRole("searchbox", { name: "搜索订单号或桌号" })).toBeVisible();
   });
@@ -450,17 +470,18 @@ describe("the times", () => {
   it.each(["list", "grid"] as const)("go on by themselves in the %s", async (which) => {
     holdTheClock();
     setOrders(
-      makeRound(a01, { since: ago(4) }),
+      makeRound(a01, { since: ago(14) }),
       makeOrder({ status: "ready", readyAt: ago(14), collectAt: ago(14) }),
     );
     await open(PAGE);
     await choose(which);
     const pace = (name: string) => inside(name, "order-pace").textContent;
-    expect([pace("Table A01"), pace("Pickup P001")]).toEqual(["Waiting 4 min", "Ready 14 min"]);
+    expect([pace("Table A01"), pace("Pickup P001")]).toEqual(["Waiting 14 min", "Ready 14 min"]);
+    expect(card("Table A01")).not.toHaveClass("bg-alert-soft");
     const asked = fake.asked.get("openOrders");
     await pass(60_000);
     expect([pace("Table A01"), pace("Pickup P001")]).toEqual([
-      "Waiting 5 min",
+      "Waiting 15 min",
       "Uncollected 15 min",
     ]);
     expect(card("Table A01")).toHaveClass("bg-alert-soft");
@@ -471,7 +492,7 @@ describe("the times", () => {
     fake.clockAhead = 10 * 60_000;
     setOrders(makeRound(a01, { startedAt: ago(0) }));
     await open(PAGE);
-    expect(inside("Table A01", "order-pace")).toHaveTextContent("In prep 10 min");
+    expect(inside("Table A01", "order-pace")).toHaveTextContent("In prep · 10 min");
   });
 });
 
@@ -599,6 +620,54 @@ describe.each(["list", "grid"] as const)("the button in the %s", (which) => {
     expect(fake.moveOrder).toHaveBeenCalledExactlyOnceWith({
       data: { id: order.id, status: "ready" },
     });
+  });
+
+  it("lets Mark ready be taken back for a few seconds", async () => {
+    holdTheClock();
+    const round = makeRound(a01, { startedAt: ago(3) });
+    setOrders(round);
+    const press = crypto.randomUUID();
+    const marked = () => ({
+      left: [],
+      stations: [{ station: "drinks" as const, press, at: Date.now(), settled: false }],
+    });
+    movesOn(round, marked());
+    await open(PAGE);
+    const button = () => buttonIn("Table A01");
+    fireEvent.click(button()!);
+    await pass(300);
+    expect(button()).toHaveTextContent("Ready");
+    await pass(700);
+    expect(button()).toHaveTextContent("Undo");
+    fake.undoReady.mockImplementation(async () => {
+      setOrders({ ...round, isNew: false });
+      return "done";
+    });
+    fireEvent.click(button()!);
+    await pass(1_000);
+    expect(fake.undoReady).toHaveBeenCalledExactlyOnceWith({ data: { orderId: round.id, press } });
+    expect(button()).toHaveTextContent("Mark ready");
+    // And when nobody takes it back, the page asks by itself what became of it.
+    movesOn(round, marked());
+    fireEvent.click(button()!);
+    await pass(1_000);
+    expect(button()).toHaveTextContent("Undo");
+    setOrders({ ...round, isNew: false, status: "ready", readyAt: Date.now(), left: [] });
+    await pass(5_500);
+    expect(button()).toHaveTextContent("Mark as served");
+  });
+
+  it("says when it is too late to take it back", async () => {
+    const round = makeRound(a01, {
+      startedAt: ago(3),
+      left: [],
+      stations: [{ station: "drinks", press: "p", at: Date.now(), settled: false }],
+    });
+    setOrders(round);
+    fake.undoReady.mockResolvedValue("too_late");
+    await open(PAGE);
+    fireEvent.click(buttonIn("Table A01")!);
+    expect(await screen.findByText(/^Too late to undo/)).toBeVisible();
   });
 
   it("says when somebody else was faster, and shows where the order is now", async () => {

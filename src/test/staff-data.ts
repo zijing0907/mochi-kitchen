@@ -30,13 +30,16 @@ export const makeOrder = (over: Partial<OrderDetails> = {}): OrderDetails => {
     tableId: null,
     billId: null,
     round: null,
+    stations: [],
+    left: status === "ready" || !isOpen({ status }) ? [] : ["drinks"],
+    made: [],
     branchId: KLCC,
     status,
     isNew: status === "scheduled" || status === "confirmed",
-    since: over.placedAt ?? Date.now(),
+    // One that is only said to have been started came in at that moment.
+    since: over.placedAt ?? over.startedAt ?? Date.now(),
     startedAt: null,
     readyAt: null,
-    prepMinutes: null,
     collectAt: ago(-60),
     pickupNo: "P001",
     remarks: null,
@@ -116,7 +119,6 @@ export const makeDelivery = (over: Partial<OrderDetails> = {}): OrderDetails =>
     pickupNo: null,
     collectAt: null,
     status: "confirmed",
-    prepMinutes: 15,
     ...over,
   });
 

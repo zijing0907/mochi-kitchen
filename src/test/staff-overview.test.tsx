@@ -134,7 +134,7 @@ describe("the four numbers", () => {
     setOrders(
       makeOrder({ pickupNo: "P001" }),
       makeOrder({ pickupNo: "P002", status: "preparing", startedAt: ago(1) }),
-      makeRound(a01, { startedAt: ago(1) }),
+      makeRound(a01, { startedAt: ago(2) }),
       makeOrder({ pickupNo: "P003", status: "ready", readyAt: ago(1) }),
     );
     const page = await open(STAFF);
@@ -190,15 +190,15 @@ describe("the live orders", () => {
     );
     await open(STAFF);
     expect(rows().map((row) => row.textContent)).toEqual([
-      "Table A01Round 22× Little Bear Latte, Bear Butter CookiesWaiting 8 minNewStart preparing",
       "Table A02Curry Chicken Rice+3 more3 min overduePreparingMark ready",
+      "Table A01Round 22× Little Bear Latte, Bear Butter CookiesWaiting 8 minNewStart preparing",
       "Pickup P0522× Little Bear LatteUncollected 15 minReadyCollected",
       "Delivery #00482× Little Bear LatteWaiting 2 minNewStart preparing",
       "Table A022× Little Bear LatteReady 3 minReadyServed",
     ]);
     // The colour only repeats what the words say.
     const red = rows().map((row) => row.classList.contains("bg-alert-soft"));
-    expect(red).toEqual([true, true, false, false, false]);
+    expect(red).toEqual([true, false, false, false, false]);
   });
 
   it("keep the filter in the address, and ignore one that does not exist", async () => {
@@ -233,14 +233,14 @@ describe("the live orders", () => {
 
   it("get older by themselves, without asking the server", async () => {
     holdTheClock();
-    setOrders(makeRound(a01, { since: ago(3) }));
+    setOrders(makeRound(a01, { since: ago(6) }));
     await open(STAFF);
-    expect(rowOf("A01")).toHaveTextContent("Waiting 3 min");
+    expect(rowOf("A01")).toHaveTextContent("Waiting 6 min");
     expect(reasons()).toEqual([]);
     await pass(2 * 60_000);
-    expect(rowOf("A01")).toHaveTextContent("Waiting 5 min");
-    expect(reasons()).toEqual(["Table A01: Waiting 5 min"]);
-    expect(tables()[0]).toEqual(["A015 min", "attention"]);
+    expect(rowOf("A01")).toHaveTextContent("Waiting 8 min");
+    expect(reasons()).toEqual(["Table A01: Waiting 8 min"]);
+    expect(tables()[0]).toEqual(["A018 min", "attention"]);
     // The bell, the cards, the list and the sound all go by one answer.
     expect(fake.asked.get("openOrders")).toBe(1);
     expect(fake.asked.get("staffTables")).toBe(1);
@@ -427,11 +427,11 @@ describe("the rows of the live orders", () => {
 describe("what needs attention", () => {
   it("is each order that waits too long, once and with its reason, most pressing first", async () => {
     setOrders(
-      makeRound(a01, { since: ago(8) }),
+      makeRound(a01, { since: ago(13) }),
       makeRound(a02, { startedAt: ago(21) }),
-      makeOrder({ pickupNo: "P052", status: "ready", readyAt: ago(20), collectAt: ago(15) }),
-      makeOrder({ pickupNo: "P053", when: "scheduled", collectAt: ago(-14), since: ago(300) }),
-      makeRound(a02, { status: "ready", readyAt: ago(6) }),
+      makeOrder({ pickupNo: "P052", status: "ready", readyAt: ago(20), collectAt: ago(19) }),
+      makeOrder({ pickupNo: "P053", when: "scheduled", collectAt: ago(-4), since: ago(300) }),
+      makeRound(a02, { status: "ready", readyAt: ago(7) }),
       makeDelivery({ orderNo: "260615-0048", status: "ready", readyAt: ago(11) }),
       makeRound(a02, { startedAt: ago(2) }),
     );
@@ -440,12 +440,12 @@ describe("what needs attention", () => {
     expect(reasons()).toHaveLength(3);
     tap("Show all 6");
     expect(reasons()).toEqual([
-      "Table A02: Prep overdue by 6 min",
-      "Table A01: Waiting 8 min",
-      "Table A02: Ready for 6 min, not served",
+      "Table A02: Overdue by 6 min",
+      "Table A01: Waiting 13 min",
+      "Pickup P052: Uncollected for 19 min",
+      "Pickup P053: Booked for 12:04 PM, start now",
+      "Table A02: Ready for 7 min, not served",
       "Delivery #0048: Waiting 11 min for a rider",
-      "Pickup P052: Uncollected for 15 min",
-      "Pickup P053: Booked for 12:14 PM, start now",
     ]);
     tap("Show fewer");
     expect(reasons()).toHaveLength(3);
@@ -548,6 +548,75 @@ describe("a new order", () => {
   });
 });
 
+describe("the time limits", () => {
+  const dialog = () => within(screen.getByRole("dialog", { name: "Time limits" }));
+  const field = (name: string) => dialog().getByRole<HTMLInputElement>("textbox", { name });
+  const fill = (name: string, value: string) =>
+    fireEvent.change(field(name), { target: { value } });
+  const save = () => dialog().getByRole("button", { name: "Save changes" });
+
+  it("are set by a manager, for every page of the branch", async () => {
+    worksAs(staffAt([klcc, "manager"]));
+    fake.limits = { [klcc.id]: { warn: 8, late: 15 } };
+    setOrders(makeRound(a01, { since: ago(6) }));
+    await open(STAFF);
+    expect(reasons()).toEqual([]);
+    tap("Time limits");
+    expect(field("Yellow after")).toHaveValue("8");
+    expect(field("Late and red after")).toHaveValue("15");
+    expect(dialog().getByText(/15 minutes before its time/)).toBeVisible();
+    for (const [warn, late] of [
+      ["15", "15"],
+      ["0", "15"],
+      ["8", "121"],
+      ["", "15"],
+      ["8", "x"],
+    ]) {
+      fill("Yellow after", warn!);
+      fill("Late and red after", late!);
+      expect(dialog().getByText("From 1 to 120 minutes, and red later than yellow.")).toBeVisible();
+      expect(save()).toBeDisabled();
+    }
+    fill("Yellow after", "5");
+    fill("Late and red after", "10");
+    fake.saveLimits.mockImplementation(async () => {
+      fake.limits = { [klcc.id]: { warn: 5, late: 10 } };
+      return "saved";
+    });
+    fireEvent.click(save());
+    expect(await screen.findByText("Time limits saved")).toBeVisible();
+    expect(fake.saveLimits).toHaveBeenCalledExactlyOnceWith({
+      data: { branchId: klcc.id, warn: 5, late: 10 },
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reasons()).toEqual(["Table A01: Waiting 6 min"]);
+  });
+
+  it("stay open to try again when they could not be saved", async () => {
+    worksAs(ADMIN);
+    fake.limits = { [klcc.id]: { warn: 8, late: 15 } };
+    await open(STAFF);
+    // For one branch only, and an admin may look at all of them.
+    expect(screen.queryByRole("button", { name: "Time limits" })).toBeNull();
+    await chooseBranch("KLCC");
+    tap("Time limits");
+    fake.saveLimits.mockResolvedValue("failed");
+    fill("Yellow after", "5");
+    fireEvent.click(save());
+    await settle();
+    expect(field("Yellow after")).toHaveValue("5");
+    expect(save()).toBeEnabled();
+  });
+
+  it("are not for others", async () => {
+    for (const role of ["cashier", "kitchen"] as const) {
+      worksAs(staffAt([klcc, role]));
+      await open(STAFF);
+      expect(screen.queryByRole("button", { name: "Time limits" })).toBeNull();
+    }
+  });
+});
+
 describe("what each role sees", () => {
   const busy = () => {
     const round = makeRound(a01, { since: ago(8), remarks: "No nuts, please." });
@@ -594,7 +663,7 @@ describe("what each role sees", () => {
       all ? "Tables in use1/32 free" : "Tables in use1/21 free",
     ]);
     // Both branches have an A01.
-    expect(names()[0]).toBe(all ? "Table A01 · KLCC" : "Table A01");
+    expect(names()).toContain(all ? "Table A01 · KLCC" : "Table A01");
     if (all) expect(screen.getByRole("heading", { name: "TTDI" })).toBeVisible();
   });
 });
@@ -724,8 +793,8 @@ it("speaks Chinese too", async () => {
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("概览");
   expect(cards().slice(0, 3)).toEqual(["新订单1最久 8 分钟", "制作中11 单超时", "已备好11 单待取"]);
   expect(rows().map((row) => row.textContent)).toEqual([
-    "A01 号桌第 2 轮2× 小熊拿铁等待 8 分钟新订单开始制作",
     "A02 号桌2× 小熊拿铁超时 3 分钟制作中制作完成",
+    "A01 号桌第 2 轮2× 小熊拿铁等待 8 分钟新订单开始制作",
     "自取 P0522× 小熊拿铁未取餐 15 分钟已备好已取餐",
   ]);
   expect(document.body.textContent).not.toMatch(/Table|Waiting|Ready|Start/);

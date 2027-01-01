@@ -32,6 +32,8 @@ import { useAuth } from "@/lib/auth";
 import { modelOf, type DeviceState, type SharedDevice } from "@/lib/device";
 import { unlockWithPassword, unlockWithPin } from "@/lib/device.functions";
 import { useI18n, type Key } from "@/lib/i18n";
+import { KITCHEN_PAGE } from "@/lib/kitchen-mode";
+import { roleAt, roleCan } from "@/lib/staff";
 import { leave, withPassword } from "@/lib/staff-auth";
 import {
   approvedBy,
@@ -46,9 +48,14 @@ import { useBranchLabel } from "@/lib/staff-label";
 import { cn } from "@/lib/utils";
 
 /** Where a browser belongs that has nothing to unlock; null for a locked tablet, or one that was taken back. */
-function wayOut(device: DeviceState | undefined): "/staff/login" | "/staff" | null {
+function wayOut(
+  device: DeviceState | undefined,
+): "/staff/login" | "/staff" | typeof KITCHEN_PAGE | null {
   if (device?.status === "none") return "/staff/login";
-  return device?.status === "active" && device.desk ? "/staff" : null;
+  if (device?.status !== "active" || !device.desk) return null;
+  // A tablet that hangs in the kitchen is its display, for whoever works there.
+  const role = roleAt(device.desk.me, device.branchId);
+  return device.kind === "kitchen" && roleCan(role, "kitchen") ? KITCHEN_PAGE : "/staff";
 }
 
 export const Route = createFileRoute("/staff/lock")({

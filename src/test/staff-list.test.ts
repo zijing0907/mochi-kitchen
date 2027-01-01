@@ -15,7 +15,7 @@ import { watch } from "@/lib/staff-watch";
 
 import { ago, asOpen, makeDelivery, makeOrder, makeRound, makeTable } from "./staff-data";
 
-const watchAll = (open: OpenOrder[]) => watch(open, () => 15, true, Date.now());
+const watchAll = (open: OpenOrder[]) => watch(open, {}, true, Date.now());
 const table = makeTable("A03");
 const booked = { when: "scheduled", collectAt: ago(-300) } as const;
 /** One of each, and not in the order in which they came in. */
@@ -92,7 +92,12 @@ describe("what somebody types", () => {
     expect(toNumber(typed)).toBe(number);
   });
 
-  const order = { orderNo: "261230-0047", pickupNo: "P052", tableNo: null };
+  const order = {
+    mode: "pickup",
+    orderNo: "261230-0047",
+    pickupNo: "P052",
+    tableNo: null,
+  } as const;
   it.each([
     ["261230-0047", true],
     ["2612", true],
@@ -110,10 +115,29 @@ describe("what somebody types", () => {
   });
 
   it("finds a table, and an order from before the numbers had a day", () => {
-    const old = { orderNo: "12291234", pickupNo: null, tableNo: "TERRACE1" };
+    const old = {
+      mode: "dinein",
+      orderNo: "12291234",
+      pickupNo: null,
+      tableNo: "TERRACE1",
+    } as const;
     expect(goesBy(old, "RACE")).toBe(true);
     expect(goesBy(old, "1229")).toBe(true);
     expect(goesBy(old, "1234")).toBe(false);
+  });
+
+  it("finds what the counter sold by the number it is called by", () => {
+    const sold = {
+      mode: "takeaway",
+      orderNo: "261230-0012",
+      pickupNo: null,
+      tableNo: null,
+    } as const;
+    for (const typed of ["T012", "T12", "T0012", "012", "12"])
+      expect(goesBy(sold, typed)).toBe(true);
+    expect(goesBy(sold, "T013")).toBe(false);
+    // An online pickup of the same day has a number of its own.
+    expect(goesBy(order, "T047")).toBe(false);
   });
 });
 

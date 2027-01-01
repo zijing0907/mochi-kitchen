@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 /** How far something the app loads from the server got. */
 export type LoadState = "loading" | "ready" | "failed" | "offline";
@@ -23,10 +23,10 @@ class NoAnswer extends Error {}
  * Stops waiting for a server that never answers, so the page can say so and offer to try again.
  * Only for requests that may safely be sent twice.
  */
-export function inTime<T>(answer: Promise<T>): Promise<T> {
+export function inTime<T>(answer: Promise<T>, waitMs = ANSWER_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new NoAnswer("No answer in time")), ANSWER_MS);
+    timer = setTimeout(() => reject(new NoAnswer("No answer in time")), waitMs);
   });
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
@@ -34,6 +34,27 @@ export function inTime<T>(answer: Promise<T>): Promise<T> {
 /** Whether a failed load is tried again by itself: twice, but not after a long wait for nothing. */
 export const retryLoad = (failures: number, error: Error): boolean =>
   failures < 2 && !(error instanceof NoAnswer);
+
+type Tried = { dataUpdatedAt: number; errorUpdatedAt: number };
+/** Whether the last try got no answer. This stays so while it tries again. */
+export const isSilent = ({ dataUpdatedAt, errorUpdatedAt }: Tried): boolean =>
+  errorUpdatedAt > dataUpdatedAt;
+
+const followOnline = (heard: () => void) => {
+  window.addEventListener("online", heard);
+  window.addEventListener("offline", heard);
+  return () => {
+    window.removeEventListener("online", heard);
+    window.removeEventListener("offline", heard);
+  };
+};
+/** Whether this device has a network at all. The server may still not answer. */
+export const useOnline = (): boolean =>
+  useSyncExternalStore(
+    followOnline,
+    () => navigator.onLine,
+    () => true,
+  );
 
 type Asked = {
   data: unknown;

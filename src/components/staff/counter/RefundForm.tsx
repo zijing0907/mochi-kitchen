@@ -1,7 +1,6 @@
 import { Banknote, CreditCard, QrCode, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
 
-import { useLineText } from "@/components/OrderParts";
 import { useI18n } from "@/lib/i18n";
 import { rm } from "@/lib/pickup";
 import {
@@ -19,9 +18,9 @@ import { cn } from "@/lib/utils";
 import { SelectField } from "../fields";
 import { field, fieldLabel } from "../styles";
 import { goButton, pick } from "./dialog";
+import { ItemChoice } from "./ItemChoice";
 import { RefundCard } from "./RefundCard";
 import { Rows } from "./Rows";
-import { Stepper } from "./Stepper";
 import type { RefundDesk } from "./use-refund";
 import { REFUND_WORDS, reasonKey, useRefundWords } from "./use-refund-words";
 
@@ -124,9 +123,10 @@ export function RefundForm({
         ))}
       </div>
       {!full && (
-        <Items
-          order={order}
-          base={base}
+        <ItemChoice
+          lines={order.lines}
+          there={(line) => stillThere(line, base)}
+          priceOf={({ unitPrice }, qty) => rm(qty * unitPrice)}
           chosen={chosen}
           onChange={(next) => change({ chosen: next })}
         />
@@ -199,89 +199,5 @@ export function RefundForm({
         />
       )}
     </RefundCard>
-  );
-}
-
-function Items({
-  order,
-  base,
-  chosen,
-  onChange,
-}: {
-  order: RefundOrder;
-  base: Refundable;
-  chosen: RefundItems;
-  onChange: (chosen: RefundItems) => void;
-}) {
-  const { t, fill } = useI18n();
-  const lineText = useLineText();
-  return (
-    <ul
-      aria-label={t("chooseItems")}
-      className="mt-3 divide-y divide-line overflow-hidden rounded-[0.9rem] border border-line"
-    >
-      {order.lines.map((line) => {
-        const { name, options } = lineText(line);
-        const there = stillThere(line, base);
-        const qty = Math.min(chosen[line.key] ?? 0, there);
-        const set = (next: number) => onChange({ ...chosen, [line.key]: next });
-        const counted = qty > 0 && there > 1;
-        const right = (
-          <>
-            {!counted && (
-              <span className="shrink-0 text-[0.95rem] font-semibold text-muted-foreground tabular-nums">
-                {fill("itemsOf", { qty, all: there })}
-              </span>
-            )}
-            <span className="w-20 shrink-0 text-right whitespace-nowrap tabular-nums">
-              {rm((qty || there) * line.unitPrice)}
-            </span>
-          </>
-        );
-        return (
-          <li
-            key={line.key}
-            data-testid="refund-item"
-            className={cn("flex items-center gap-3 pr-4 font-bold", qty > 0 && "bg-secondary/50")}
-          >
-            <label
-              className={cn(
-                "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-1.5 pl-4",
-                there === 0 && "text-muted-foreground",
-              )}
-            >
-              <input
-                type="checkbox"
-                checked={qty > 0}
-                disabled={there === 0}
-                onChange={() => set(qty > 0 ? 0 : 1)}
-                className="size-6 shrink-0 accent-primary"
-              />
-              <span className="min-w-0 flex-1 leading-tight">
-                {name}
-                {options && (
-                  <span className="block text-[0.9rem] font-medium text-muted-foreground">
-                    {options}
-                  </span>
-                )}
-              </span>
-              {!counted && right}
-            </label>
-            {counted && (
-              <>
-                <Stepper
-                  name={name}
-                  qty={qty}
-                  stuck={qty >= there}
-                  onChange={set}
-                  className="w-32 shrink-0"
-                />
-                {right}
-              </>
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }

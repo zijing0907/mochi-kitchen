@@ -17,7 +17,13 @@ export const BEAT_MS = 45_000;
 export const ONLINE_MS = 2 * 60_000 + 15_000;
 
 /** Someone at a tablet, from their PIN until it locks or somebody else enters theirs. */
-export type DeskSession = { id: string; userId: string; me: StaffMe };
+export type DeskSession = {
+  id: string;
+  userId: string;
+  me: StaffMe;
+  /** It shows the kitchen display, which only a PIN or password can leave. */
+  kitchen: boolean;
+};
 export type SharedDevice = {
   status: "active";
   id: string;

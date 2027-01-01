@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Ban,
   Banknote,
   Bike,
   CalendarClock,
@@ -34,6 +35,7 @@ import { useStatusLabel } from "@/lib/order-label";
 import { isBilled } from "@/lib/order-types";
 import { rm, rmSen } from "@/lib/pickup";
 import {
+  canCancelItems,
   canRefund,
   hasReceipt,
   isOpen,
@@ -55,6 +57,7 @@ import type { Watched } from "@/lib/staff-watch";
 import { useWatch } from "@/lib/use-watch";
 import { cn } from "@/lib/utils";
 
+import { CancelItemsDialog } from "./CancelItemsDialog";
 import { useTakePayment } from "./counter/use-take-payment";
 import { OrderLines, PaceIcon, PaidPill, StaffModeIcon, StatePill, TONES } from "./order-parts";
 import { useOpenDetails } from "./OrderLink";
@@ -121,6 +124,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
   const load = useLoad(query);
   const { doing } = useSteps();
   const [showsBill, setShowsBill] = useState(false);
+  const [cancels, setCancels] = useState(false);
 
   // What the list knows already is there at once; the server's answer brings the rest.
   const details = query.data ?? null;
@@ -129,6 +133,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
   const current = order && now !== null ? look(order, now) : null;
   const withBill = order?.mode === "dinein" && can("payments");
   const billOpen = showsBill && withBill;
+  const canCancel = order && order.branchId !== null && can("orders") && canCancelItems(order);
 
   const last = doing.get(id);
   const finished = last?.saved === true && last.step === "done";
@@ -151,7 +156,9 @@ function Details({ id, close }: { id: string; close: () => void }) {
         <Dialog.Title className="min-w-0 flex-1 truncate text-[1.45rem] leading-tight font-extrabold tracking-tight">
           {t(billOpen ? "customerBill" : "orderDetails")}
         </Dialog.Title>
-        {order && !billOpen && <MoreMenu order={order} />}
+        {order && !billOpen && (
+          <MoreMenu order={order} onCancel={canCancel ? () => setCancels(true) : null} />
+        )}
         <Dialog.Close asChild>
           <SquareButton label={t("close")} icon={X} />
         </Dialog.Close>
@@ -170,6 +177,13 @@ function Details({ id, close }: { id: string; close: () => void }) {
         <p className="px-8 pt-16 text-center text-muted-foreground">{t("orderElsewhere")}</p>
       ) : (
         <LoadNote load={load} failed={t("orderLoadFailed")} />
+      )}
+      {cancels && order?.branchId && (
+        <CancelItemsDialog
+          order={order}
+          branchId={order.branchId}
+          onClose={() => setCancels(false)}
+        />
       )}
     </>
   );
@@ -192,7 +206,14 @@ const PAPERS = {
 } as const;
 
 /** What else can be done with this order. */
-function MoreMenu({ order }: { order: OpenOrder }) {
+function MoreMenu({
+  order,
+  onCancel,
+}: {
+  order: OpenOrder;
+  /** Takes items off it; null when that cannot be done. */
+  onCancel: (() => void) | null;
+}) {
   const { t, tn } = useI18n();
   const paid = usePaid(order);
   const phone = order.desk?.customerPhone;
@@ -220,6 +241,12 @@ function MoreMenu({ order }: { order: OpenOrder }) {
               <Phone aria-hidden="true" />
               {tn("callCustomer", phone)}
             </a>
+          </DropdownMenuItem>
+        )}
+        {onCancel && (
+          <DropdownMenuItem className={menuItem} onSelect={onCancel}>
+            <Ban aria-hidden="true" />
+            {t("cancelItems")}
           </DropdownMenuItem>
         )}
         {/* Once there is nothing left to do for it, they stand below the order. */}
@@ -318,6 +345,7 @@ function OrderBody({
           </h4>
           <OrderLines
             lines={order.lines}
+            made={order.made}
             {...(can("orders") && {
               priceOf: (line) => money?.prices[line.key] ?? null,
             })}
